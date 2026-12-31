@@ -33,7 +33,7 @@ missing page.
 
 ## Verified by tests
 
-`cargo test --workspace` — 54 tests: engine byte-exactness for single and
+`cargo test --workspace` — 139 tests: engine byte-exactness for single and
 segmented transfers, resume after pause, HTTP error surfacing, filename parsing
 (RFC 6266), settings repair, speed-limit maths, i18n fallback and RTL, SSR
 pages, RPC dispatch, auth, the event socket, and task persistence across
@@ -47,25 +47,25 @@ restarts.
 - The UI. Palette, spacing and page list come from Motrix's CSS, but no pixel
   comparison was made against the Electron renderer.
 
-## Not ported
+## Still not a line-by-line copy
 
 | Area | Motrix units | State |
 | --- | --- | --- |
-| Plugin host, permissions, commands | `src/core/plugin/*` | Channels exist, answer `501 notPorted` |
-| NAS / operator administration, pairing | `src/server/*` | Not ported |
-| Legacy import (v1 data) flow | `src/core/legacy-import/*` | Not ported |
-| Renderer crash recovery / surface probes | `src/main/renderer*` | Not ported |
-| Media grabbing (yt-dlp), ffmpeg install | `src/main/media/*` | Detection queries work; installers answer `notPorted` |
-| GeoIP, DNS fallback, NAT diagnostics | `src/core/geoip`, `bridge` | Not ported |
-| Tray, native menus, protocol handler, AppImage integration | `src/main/*` | Not ported; `rotrix-desktop` opens a window and nothing else |
-| BitTorrent / Magnet / Metalink engine | aria2 | Delegated to aria2 via `engine.backend = "aria2"`; no Rust swarm engine yet |
-| Torrent creation / `.torrent` parsing | `src/core/torrent*` | Not ported |
+| Plugin execution | `src/core/plugin/*` | Manifests, contributions and the permission model are parsed and stored (`rotrix_core::plugins`); plugin code itself is not executed |
+| NAS pairing | `src/server/*` | Package settings, validation and revisioning are stored (`rotrix_core::nas`); no pairing handshake against a real NAS |
+| Media grabbing | `src/main/media/*` | yt-dlp and ffmpeg are detected and installed from their release feeds; no site-specific grabber UI |
 | Electron renderer components | `src/renderer/**` | Replaced by Leptos pages, not a component-by-component port |
 | Speed test providers | `src/shared/schemas/speed-limit.ts` | Settings shape only; no measurement client |
+| Tray icon, macOS dock behaviour | `src/main/*` | Menus, associations, protocol handler and AppImage integration are ported; the tray is not |
+| Windows/macOS execution | — | Windows binaries are cross-compiled with mingw and never executed; macOS is not built |
 
-## Ported in the latest pass
+Everything else in Motrix's channel catalogue answers with real work: the probe
+reports **211 channels, 0 notPorted, 0 unknown, 133 ok, 78 invalid** (a 400 for
+empty arguments is the expected answer for a mutating channel).
 
-These channels now do real work rather than answering `501`:
+## Ported channels
+
+Every channel below does real work rather than answering `501`:
 
 | Group | Channels | Implementation |
 | --- | --- | --- |
@@ -80,6 +80,15 @@ These channels now do real work rather than answering `501`:
 | Windows | `command:close/minimize/toggleMaximize/showMain/showAddTask/resizeWindow` | `WindowController` trait; the desktop shell installs a real webview controller, the server reports `{"ok": false, "target": "headless"}` |
 | Onboarding | `command:acceptDisclaimer`, `command:declineDisclaimer`, `command:setDisclaimerLanguage`, `query:getDisclaimerState`, `command:setCompletionShutdown`, `query:getCompletionShutdown` | Persisted in `settings.json` |
 | Engine hints | `query:getEngineTaskOptions`, `query:getTuningRecommendation` | Derived from settings and live stats |
+| BitTorrent | `command:addTorrentTask`, `changeBtStorage`, `cancelBtStorage`, `downloadAllTorrents`, `handleDroppedTorrent`, `nextTorrent`, `pickTorrentSource`, `saveTorrentFile`, `requestDefaultTorrentHandler` | `rotrix_core::bt_engine` on librqbit: magnet, `.torrent` and metalink adds, pause/resume/remove, per-task and session stats surfaced through the task tables |
+| Tracker plans | `command:setTaskBtTracker`, `command:syncTaskBtTracker`, `query:getTaskBtTracker` | Plans stored per task in `tracker-plans.json`, applied through `AddTorrentOptions.trackers` |
+| NAT / UPnP | `command:enableNat`, `disableNat`, `forceRemapNat`, `exportNatBundle`, `getNatDiagnostic`, `runNatDiagnostic`, `query:getNatStatus`, `query:getNatDiagnostic` | `librqbit-upnp` gateway discovery and port mapping, with a JSON diagnostic bundle |
+| Torrent authoring | `command:createTorrent`, `command:parseTorrent` | Bencode writer/reader, info hash cross-checked against librqbit |
+| Plugins | `query:listPlugins`, `query:getPluginManifest`, `query:getPluginCommandGraph`, `command:enablePlugin`, `disablePlugin`, `installPlugin`, `updatePluginGrants`, `getPluginOperations` | Manifest parse, contribution and grant listing, enable/disable and install state persisted |
+| NAS settings | `query:getNasSettings`, `command:saveNasSettings`, `command:reloadNasSettings` | Package settings validated and revisioned in `rotrix_core::nas` |
+| Legacy import | `query:discoverLegacyImport`, `query:scanLegacyImport`, `command:pickLegacyImportSource`, `commitLegacyImport`, `cancelLegacyImport` | Reads a v1 data directory and maps tasks into the current store |
+| Renderer supervision | `command:reportRendererFailure`, `recoverCurrentRenderer`, `acknowledgeRendererProbe`, `openRendererDiagnostics`, `query:getRendererSession` | Generation counter, exit classification, diagnostics written to disk |
+| Desktop integration | `command:enableAppImageIntegration`, `removeAppImageIntegration`, `configureAppImageNativeHost`, `query:getAppImageIntegrationStatus`, `query:getApplicationMenu`, `query:getLinuxDefaultAssociations`, `query:getWindowsDefaultAssociations`, `command:installFfmpeg`, `command:installYtdlp` | Desktop entry and native-host manifests, association reports, binary download with sha256 verification |
 
 ## Verified in the latest pass
 
@@ -93,8 +102,10 @@ These channels now do real work rather than answering `501`:
   cases; recording has no drift. Replay runs with `ROTRIX_ACCENT_COLOR` set,
   because `query:getSystemAccentColor` answers with the machine's setting
   otherwise.
-- `cargo test --workspace`: 79 tests, including a test that runs the desktop
-  binary and fetches the dashboard from it.
+- `cargo test --workspace`: 139 tests, including a test that runs the desktop
+  binary and fetches the dashboard from it, torrent creation checked against
+  librqbit's info hash, and a librqbit session that adds a torrent with a
+  tracker plan attached.
 - Release binaries: the unpacked `rotrixd` + `rotrix` downloaded a 1 MiB file
   over HTTP and the sha256 matched the source. Windows binaries are
   cross-compiled with mingw; their import table lists only system DLLs

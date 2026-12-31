@@ -124,11 +124,16 @@ asks for git protocol v2, which the server answers with
 
 ## Where the port stands
 
-Motrix is 98 units by `rust-anything analyze`. The product surfaces above are
-ported and verified. The rest of the tree — plugin host and permissions, NAS and
-operator administration, media/yt-dlp grabbing, GeoIP, tray and native menus,
-and the Electron renderer's Vue components — is either scaffolded (channels
-answer `501 notPorted` with Motrix's own channel name) or not started. See [docs/parity.md](docs/parity.md) for the exact list and
+Motrix is 98 units by `rust-anything analyze`. Every channel in its catalogue now
+answers: the probe reports 211 channels, 0 `notPorted`, 0 unknown. BitTorrent runs
+on librqbit in-process, plugins/NAS/legacy-import/renderer supervision have real
+implementations, and yt-dlp/ffmpeg can be installed from the app.
+
+What is still not a line-by-line copy: plugin code is not executed, NAS pairing
+is stored but never handshakes with a real NAS, the UI is Leptos rather than
+Vue (no pixel comparison), the tray icon is missing, Windows binaries are
+cross-compiled but unexecuted, and macOS is not built. See
+[docs/parity.md](docs/parity.md) for the exact list and
 [docs/architecture.md](docs/architecture.md) for how the crates map onto Motrix's
 processes.
 

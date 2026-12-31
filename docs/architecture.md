@@ -34,5 +34,7 @@ aria2 is an external binary. Motrix bundles it, so a pure-Rust port cannot rely
 on it for the default path. `native.rs` implements what the UI needs from aria2
 for HTTP downloads: probe, split into ranges, write segments into a pre-sized
 file, resume from the `.aria2` partial, retry, throttle, report speed.
-BitTorrent and Metalink stay on aria2 through `engine.backend = "aria2"` until a
-Rust engine for them exists.
+BitTorrent and Metalink go through `bt_engine.rs`, which wraps librqbit: magnet,
+`.torrent` and metalink adds, pause/resume/remove, per-task and session stats, UPnP
+port mapping, and tracker plans applied via `AddTorrentOptions.trackers`. aria2
+stays available as an alternative backend (`engine.backend = "aria2"`).
