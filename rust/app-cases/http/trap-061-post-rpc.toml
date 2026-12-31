@@ -1,13 +1,13 @@
 [request]
 method = "POST"
-path = "/rpc/query/query:getStats"
-body = '{"extra":{"keep":"v1"},"value":null}'
+path = "/rpc/command/h%C3%A9llo%20w%C3%B6rld"
+body = '{"args": [{"width": 1024, "height": 720}]}'
 
 [request.headers]
 content-type = "application/json"
 
 [response]
-status = 200
+status = 404
 optional_headers = []
 
 [response.headers]

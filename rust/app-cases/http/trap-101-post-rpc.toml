@@ -1,7 +1,7 @@
 [request]
 method = "POST"
-path = "/rpc/query/%C4%B1l%C4%B1k%20%C4%B1rmak"
-body = "{}"
+path = "/rpc/query/%F0%9F%91%8D%F0%9F%8F%BD%20thumbs"
+body = '{"args": [{}]}'
 
 [request.headers]
 content-type = "application/json"

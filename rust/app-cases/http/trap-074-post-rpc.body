@@ -1,1 +1,1 @@
-{"error":{"code":"unknownChannel","message":"unknown channel: query:getSpeedLimitSettings"},"ok":false}
+{"error":{"code":"invalidArguments","message":"path required"},"ok":false}

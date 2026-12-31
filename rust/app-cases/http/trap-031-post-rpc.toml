@@ -1,7 +1,7 @@
 [request]
 method = "POST"
-path = "/rpc/query/query:getSpeedLimitSettings"
-body = '{"n":9007199254740993,"f":1e21,"t":0.1,"neg":-7}'
+path = "/rpc/h%C3%A9llo%20w%C3%B6rld/command:resizeWindow"
+body = '{"args": [{"width": 1024, "height": 720}]}'
 
 [request.headers]
 content-type = "application/json"
@@ -11,4 +11,4 @@ status = 404
 optional_headers = []
 
 [response.headers]
-content-type = "application/json"
+content-type = "text/html; charset=utf-8"

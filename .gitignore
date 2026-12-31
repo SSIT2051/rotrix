@@ -2,3 +2,4 @@
 **/*.rs.bk
 /.parity-tools
 /.motrix
+/dist

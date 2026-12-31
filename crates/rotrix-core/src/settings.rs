@@ -293,6 +293,8 @@ pub struct AppSettings {
     pub magnet_file_selection_timeout_seconds: u32,
     pub directory_favorites: Vec<String>,
     pub directory_recent: Vec<String>,
+    pub completion_shutdown_enabled: bool,
+    pub disclaimer_accepted: bool,
 }
 
 impl Default for AppSettings {
@@ -324,6 +326,8 @@ impl Default for AppSettings {
             magnet_file_selection_timeout_seconds: 60,
             directory_favorites: Vec::new(),
             directory_recent: Vec::new(),
+            completion_shutdown_enabled: false,
+            disclaimer_accepted: false,
         }
     }
 }

@@ -1,7 +1,7 @@
 [request]
 method = "POST"
-path = "/rpc/stra%C3%9Fe/query:getSpeedLimitSettings"
-body = "{}"
+path = "/rpc/%F0%9F%91%8D%F0%9F%8F%BD%20thumbs/command:minimizeCurrentWindow"
+body = '{"args": [{}]}'
 
 [request.headers]
 content-type = "application/json"

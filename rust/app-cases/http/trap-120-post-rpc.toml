@@ -1,14 +1,14 @@
 [request]
 method = "POST"
-path = "/rpc/a%C2%A0b/query:listTasks"
-body = '{"args":[{}]}'
+path = "/rpc/command/command:toggleMaximizeCurrentWindow"
+body = '{"n":9007199254740993,"f":1e21,"t":0.1,"neg":-7}'
 
 [request.headers]
 content-type = "application/json"
 
 [response]
-status = 404
+status = 200
 optional_headers = []
 
 [response.headers]
-content-type = "text/html; charset=utf-8"
+content-type = "application/json"

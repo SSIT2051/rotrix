@@ -3142,6 +3142,8 @@ dependencies = [
  "chrono",
  "dirs 6.0.0",
  "futures-util",
+ "getrandom 0.2.17",
+ "libc",
  "reqwest",
  "serde",
  "serde_json",

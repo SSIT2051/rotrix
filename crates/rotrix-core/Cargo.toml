@@ -18,6 +18,10 @@ uuid.workspace = true
 chrono.workspace = true
 dirs.workspace = true
 tracing.workspace = true
+getrandom.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["full"] }

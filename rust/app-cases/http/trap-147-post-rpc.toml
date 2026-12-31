@@ -1,0 +1,14 @@
+[request]
+method = "POST"
+path = "/rpc/query/%F0%9F%91%8D%F0%9F%8F%BD%20thumbs"
+body = '{"args": [{"id": "no-such-task"}]}'
+
+[request.headers]
+content-type = "application/json"
+
+[response]
+status = 404
+optional_headers = []
+
+[response.headers]
+content-type = "application/json"

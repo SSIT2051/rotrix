@@ -20,6 +20,8 @@ async function load(rel: string) {
 
 const formatMod = await load('src/shared/utils/format-bytes.ts')
 const limitsMod = await load('src/core/speed-limit/effective-limits.ts')
+const progressMod = await load('src/shared/utils/media-progress.ts')
+const shareMod = await load('src/shared/utils/share-ratio.ts')
 const commands = (await load('src/shared/protocol/commands.ts')).Commands
 const queries = (await load('src/shared/protocol/queries.ts')).Queries
 const events = (await load('src/shared/protocol/events.ts')).Events
@@ -112,7 +114,105 @@ for (const turtle of ['off', 'on', 'auto']) {
   }
 }
 
+// Media-progress maths: the numbers the Downloads list shows must not move.
+const phases = [
+  'preparing',
+  'downloading',
+  'decrypting',
+  'assembling',
+  'muxing',
+  'renaming',
+]
+const kinds = ['direct', 'bt', 'hls', 'mux']
+const statuses = [
+  'queued',
+  'fetching_metadata',
+  'metadata_ready',
+  'downloading',
+  'finalizing',
+  'seeding',
+  'paused',
+  'completed',
+  'error',
+  'removed',
+]
+const numericCases = [0, 0.25, 0.5, 0.9999, 1, -1, 2, 'NaN', 'Infinity', '-Infinity']
+// `undefined`, not `null`: Motrix's optional field, and its guards throw on null.
+const mediaSnapshots: unknown[] = [undefined]
+for (const phase of phases) {
+  for (const progress of [0, 0.5, 1]) {
+    for (const muxProgress of [null, 0, 0.4, 1]) {
+      mediaSnapshots.push({
+        version: 1,
+        phase,
+        download: {
+          progress,
+          completedParts: progress === 1 ? 4 : 2,
+          totalParts: 4,
+          totalBytes: progress === 1 ? 4096 : null,
+        },
+        muxProgress,
+        outputBytes: muxProgress === 1 ? 8192 : null,
+      })
+    }
+  }
+}
+function decode(value: unknown): number {
+  if (value === 'NaN') return Number.NaN
+  if (value === 'Infinity') return Number.POSITIVE_INFINITY
+  if (value === '-Infinity') return Number.NEGATIVE_INFINITY
+  return value as number
+}
+const progressCases: unknown[] = []
+for (const kind of kinds) {
+  for (const status of statuses) {
+    for (const mediaProgress of mediaSnapshots) {
+      const task = {
+        kind,
+        status,
+        progress: 0.5,
+        totalBytes: 4096,
+        downloadSpeed: 1024,
+        etaSeconds: 4,
+        sizeWhenDone: 8192,
+        mediaProgress,
+      }
+      progressCases.push(task)
+    }
+  }
+}
+for (const progress of numericCases) {
+  for (const totalBytes of numericCases) {
+    for (const downloadSpeed of numericCases) {
+      progressCases.push({
+        kind: 'direct',
+        status: 'downloading',
+        progress: decode(progress),
+        totalBytes: decode(totalBytes),
+        downloadSpeed: decode(downloadSpeed),
+        etaSeconds: decode(progress),
+        sizeWhenDone: decode(totalBytes),
+        mediaProgress: undefined,
+      })
+    }
+  }
+}
+const pureProgressCases: unknown[] = []
+for (const progress of numericCases) pureProgressCases.push(progress)
+const segmentCases: unknown[] = []
+for (const downloaded of [0, 1, 5, 10, 11])
+  for (const total of [0, 10, 100])
+    for (const completed of [false, true]) segmentCases.push({ downloaded, total, completed })
+const shareCases: unknown[] = []
+for (const uploaded of numericCases.slice(0, 8))
+  for (const total of [0, 1, 2, 100, 'Infinity', 'NaN'])
+    shareCases.push({ uploaded: decode(uploaded), total: decode(total) })
+
 const caseFile = {
+  progress: progressCases,
+  share: shareCases,
+  pureProgress: pureProgressCases,
+  segment: segmentCases,
   format: formatCases,
   window: windowCases.map(({ schedule, now }) => ({ schedule, now })),
   limits: limitCases.map(({ settings, now, videoAppRunning }) => ({
@@ -137,6 +237,21 @@ const expected = {
   ),
   window: windowCases.map((c) => c.expected),
   limits: limitCases.map((c) => c.expected),
+  progress: progressCases.map((task) => ({
+    downloadProgress: progressMod.getDownloadProgress(task),
+    stageProgress: progressMod.getStageProgress(task),
+    isMediaProcessing: progressMod.isMediaProcessing(task),
+    mediaPhaseLabel: progressMod.getMediaPhaseLabel(task),
+    outputSize: progressMod.getOutputSize(task),
+    progressSortValue: progressMod.getProgressSortValue(task),
+    transferMetrics: progressMod.getTransferMetrics(task),
+  })),
+  pureProgress: pureProgressCases.map((value) => progressMod.finiteProgress(value)),
+  segment: segmentCases.map((c) =>
+    progressMod.segmentFraction(c.downloaded, c.total, c.completed)
+  ),
+  percent: pureProgressCases.map((value) => progressMod.mediaProgressPercent(value)),
+  share: shareCases.map((c) => shareMod.shareRatio(c.uploaded, c.total)),
 }
 
 function bits(value: string) {
@@ -176,5 +291,5 @@ writeFileSync(path.join(outDir, 'cases.json'), JSON.stringify(caseFile))
 writeFileSync(path.join(outDir, 'expected.json'), JSON.stringify(expected))
 writeFileSync(path.join(outDir, 'catalog-expected.json'), JSON.stringify(catalog))
 console.log(
-  `motrix-side: ${caseFile.format.length} format, ${caseFile.window.length} window, ${caseFile.limits.length} limit cases, ${catalog.commands.length}/${catalog.queries.length}/${catalog.events.length} channels`
+  `motrix-side: ${caseFile.format.length} format, ${caseFile.window.length} window, ${caseFile.limits.length} limit, ${caseFile.progress.length} progress, ${caseFile.share.length} share cases, ${catalog.commands.length}/${catalog.queries.length}/${catalog.events.length} channels`
 )

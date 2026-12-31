@@ -123,6 +123,13 @@ pub struct Task {
     pub dl_limit: u64,
     pub ul_limit: u64,
     pub files: Vec<TaskFile>,
+    /// Published size for a finished media task; `totalBytes` is the summed
+    /// input size there, so the UI reads this instead.
+    #[serde(default)]
+    pub size_when_done: u64,
+    /// HLS/mux phase snapshot, `null` for plain transfers.
+    #[serde(default)]
+    pub media_progress: Option<crate::progress::MediaProgress>,
 }
 
 impl Task {
@@ -173,6 +180,8 @@ impl Task {
             dl_limit: 0,
             ul_limit: 0,
             files: Vec::new(),
+            size_when_done: 0,
+            media_progress: None,
         }
     }
 

@@ -22,7 +22,26 @@ surface against the original's own code rather than against a description of it.
 | Server | `rotrix-server` | axum: pages, assets, `/rpc/*` commands and queries, `/rpc/events` websocket, bearer-token guard, health and version |
 | CLI | `rotrix-cli` | `rotrix add/list/pause/resume/rm/stats/settings/notifications/format/health/status` |
 | Desktop | `rotrix-desktop` | Starts the embedded server and opens it; optional native webview window (`--features webview`) |
+| OS integration | `rotrix-core` | Directory preferences with Motrix's error codes, filesystem browsing, file/folder opening, binary detection, accent colour, GitHub-release updates, tracker sync, window controller |
 | Parity | `rotrix-parity` | The Rust side of the Motrix-vs-Rotrix contract harness |
+
+## Download
+
+Releases carry Linux and Windows binaries:
+
+| File | Contents |
+| --- | --- |
+| `rotrix-<version>-linux-x86_64.tar.gz` | `rotrixd`, `rotrix`, `rotrix-desktop`, licence and notices |
+| `rotrix-<version>-windows-x86_64.zip` | the same three as `.exe` |
+| `SHA256SUMS.txt` | checksums for both |
+
+```bash
+tar -xzf rotrix-0.1.0-linux-x86_64.tar.gz
+cd rotrix-0.1.0-linux-x86_64
+./rotrixd --host 127.0.0.1 --port 29100          # server + UI
+./rotrix --url http://127.0.0.1:29100 add https://example.com/file.iso
+./rotrix-desktop                                  # app shell
+```
 
 ## Run it
 

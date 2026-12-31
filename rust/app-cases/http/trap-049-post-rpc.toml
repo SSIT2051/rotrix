@@ -1,7 +1,7 @@
 [request]
 method = "POST"
-path = "/rpc/query/query:getStats"
-body = '{"extra":{"keep":"v1"}}'
+path = "/rpc/query/query:getCompletionShutdown"
+body = '{"zebra":1,"apple":2,"10":3,"2":4,"é":5,"Apple":6}'
 
 [request.headers]
 content-type = "application/json"

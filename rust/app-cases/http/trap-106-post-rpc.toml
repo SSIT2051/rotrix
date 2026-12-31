@@ -1,14 +1,14 @@
 [request]
 method = "POST"
-path = "/rpc/%F0%9F%91%A8%E2%80%8D%F0%9F%91%A9%E2%80%8D%F0%9F%91%A7%20family/query:notARealQuery"
-body = "{}"
+path = "/rpc/query/query:listServerDirectoryLocations"
+body = '{"n":9007199254740993,"f":1e21,"t":0.1,"neg":-7}'
 
 [request.headers]
 content-type = "application/json"
 
 [response]
-status = 404
+status = 200
 optional_headers = []
 
 [response.headers]
-content-type = "text/html; charset=utf-8"
+content-type = "application/json"

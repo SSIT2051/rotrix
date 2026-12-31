@@ -1,7 +1,7 @@
 [request]
 method = "POST"
-path = "/rpc/e%CC%81/query:notARealQuery"
-body = "{}"
+path = "/rpc/%F0%9F%91%8D%F0%9F%8F%BD%20thumbs/query:listAllowedSaveDirs"
+body = '{"args": [{}]}'
 
 [request.headers]
 content-type = "application/json"

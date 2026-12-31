@@ -1,1 +1,1 @@
-{"activeTasks":0,"stoppedTasks":0,"totalDownloadSpeed":0,"totalUploadSpeed":0,"waitingTasks":0}
+{"error":{"code":"unknownChannel","message":"unknown channel: query:getSpeedLimitSettings"},"ok":false}

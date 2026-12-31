@@ -676,7 +676,7 @@ impl TaskManager {
             .map(|task| task.engine_task_id.clone())
     }
 
-    async fn mutate<F>(&self, id: &str, change: F) -> TaskResult<Task>
+    pub async fn mutate<F>(&self, id: &str, change: F) -> TaskResult<Task>
     where
         F: FnOnce(&mut Task),
     {

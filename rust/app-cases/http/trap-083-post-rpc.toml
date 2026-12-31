@@ -1,7 +1,7 @@
 [request]
 method = "POST"
-path = "/rpc/query/%C4%B0stanbul"
-body = "{}"
+path = "/rpc/%F0%9F%91%8D%F0%9F%8F%BD%20thumbs/query:getFfmpegDetection"
+body = '{"args": [{}]}'
 
 [request.headers]
 content-type = "application/json"
@@ -11,4 +11,4 @@ status = 404
 optional_headers = []
 
 [response.headers]
-content-type = "application/json"
+content-type = "text/html; charset=utf-8"

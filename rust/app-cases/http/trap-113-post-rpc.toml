@@ -1,13 +1,13 @@
 [request]
 method = "POST"
-path = "/rpc/query/a%C2%A0b"
-body = "{}"
+path = "/rpc/query/query:getFfmpegDetection"
+body = '{"n":9007199254740993,"f":1e21,"t":0.1,"neg":-7}'
 
 [request.headers]
 content-type = "application/json"
 
 [response]
-status = 404
+status = 200
 optional_headers = []
 
 [response.headers]

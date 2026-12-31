@@ -1,7 +1,7 @@
 [request]
 method = "POST"
-path = "/rpc/%C4%B1l%C4%B1k%20%C4%B1rmak/query:getSpeedLimitSettings"
-body = "{}"
+path = "/rpc/query/query:notARealQuery"
+body = '{"n":9007199254740993,"f":1e21,"t":0.1,"neg":-7}'
 
 [request.headers]
 content-type = "application/json"
@@ -11,4 +11,4 @@ status = 404
 optional_headers = []
 
 [response.headers]
-content-type = "text/html; charset=utf-8"
+content-type = "application/json"

@@ -1,7 +1,7 @@
 [request]
 method = "POST"
-path = "/rpc/query/%C4%B1l%C4%B1k%20%C4%B1rmak"
-body = '{"args":[{}]}'
+path = "/rpc/%F0%9F%91%8D%F0%9F%8F%BD%20thumbs/query:getTaskHttpRetryAvailability"
+body = '{"args": [{"id": "no-such-task"}]}'
 
 [request.headers]
 content-type = "application/json"
@@ -11,4 +11,4 @@ status = 404
 optional_headers = []
 
 [response.headers]
-content-type = "application/json"
+content-type = "text/html; charset=utf-8"

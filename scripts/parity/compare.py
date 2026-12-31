@@ -9,7 +9,20 @@ from __future__ import annotations
 import json
 import sys
 
-BUCKETS = ["format", "speed", "speedLimit", "window", "limits"]
+BUCKETS = ["format", "speed", "speedLimit", "window", "limits", "progress", "pureProgress", "segment", "percent", "share"]
+
+CASE_KEYS = {
+    "format": "format",
+    "speed": "format",
+    "speedLimit": "format",
+    "window": "window",
+    "limits": "limits",
+    "progress": "progress",
+    "pureProgress": "pureProgress",
+    "segment": "segment",
+    "percent": "pureProgress",
+    "share": "share",
+}
 
 
 def load(path: str):
@@ -36,9 +49,8 @@ def main(out_dir: str) -> int:
         status = "ok" if not mismatches else f"{len(mismatches)} mismatches"
         print(f"{bucket}: {len(left)} cases, {status}")
         for index, want, got in mismatches[:5]:
-            detail = cases["format"][index] if bucket in ("format", "speed", "speedLimit") else cases.get(
-                "window" if bucket == "window" else "limits", [{}] * (index + 1)
-            )[index]
+            bucket_cases = cases.get(CASE_KEYS.get(bucket, ""), [])
+            detail = bucket_cases[index] if index < len(bucket_cases) else {}
             print(f"  #{index}: motrix={want!r} rotrix={got!r} case={json.dumps(detail)[:160]}")
         failures += len(mismatches)
 

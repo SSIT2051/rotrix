@@ -10,18 +10,29 @@
 //! - [`format`] / [`speed_limit`] — pure helpers ported 1:1.
 //! - [`i18n`] — 27 locale catalogs from Motrix.
 //! - [`protocol`] — the RPC channel catalogue.
+//! - [`progress`] — media/HLS progress maths (Motrix `media-progress.ts`).
+//! - [`dirs`] — directory preferences and their validation.
+//! - [`platform`] / [`update`] / [`window`] / [`secret`] — the non-GUI halves
+//!   of Motrix's OS integration.
 
 pub mod aria2;
+pub mod dirs;
 pub mod events;
 pub mod format;
 pub mod i18n;
 pub mod model;
 pub mod native;
+pub mod platform;
+pub mod progress;
 pub mod protocol;
 pub mod rpc;
+pub mod secret;
 pub mod settings;
 pub mod speed_limit;
 pub mod tasks;
+pub mod trackers;
+pub mod update;
+pub mod window;
 
 pub use events::{EventBus, EventMessage};
 pub use model::{EngineBackend, EngineState, EngineStatus, Task, TaskStatus, TaskType};

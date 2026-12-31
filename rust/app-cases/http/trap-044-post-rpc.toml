@@ -1,7 +1,7 @@
 [request]
 method = "POST"
-path = "/rpc/%E6%97%A5%E6%9C%AC%E8%AA%9E/query:getGeneralSettings"
-body = "{}"
+path = "/rpc/query/h%C3%A9llo%20w%C3%B6rld"
+body = '{"args": [{"path": "/etc/hostname"}]}'
 
 [request.headers]
 content-type = "application/json"
@@ -11,4 +11,4 @@ status = 404
 optional_headers = []
 
 [response.headers]
-content-type = "text/html; charset=utf-8"
+content-type = "application/json"

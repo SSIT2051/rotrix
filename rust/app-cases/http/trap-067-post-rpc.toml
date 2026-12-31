@@ -1,6 +1,6 @@
 [request]
 method = "POST"
-path = "/rpc/e%CC%81/query:getStats"
+path = "/rpc/%F0%9F%91%8D%F0%9F%8F%BD%20thumbs/query:getSpeedLimitSettings"
 body = "{}"
 
 [request.headers]

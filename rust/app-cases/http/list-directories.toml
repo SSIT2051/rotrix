@@ -1,0 +1,14 @@
+[request]
+method = "POST"
+path = "/rpc/query/query:listServerDirectories"
+body = '{"args": [{"path": "/tmp/rotrix-appcases/dirs"}]}'
+
+[request.headers]
+content-type = "application/json"
+
+[response]
+status = 200
+optional_headers = []
+
+[response.headers]
+content-type = "application/json"

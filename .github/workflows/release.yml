@@ -1,0 +1,58 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            platform: linux-x86_64
+          - target: x86_64-pc-windows-gnu
+            platform: windows-x86_64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+      - run: sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64
+        if: matrix.target == 'x86_64-pc-windows-gnu'
+      - run: cargo build --release --target ${{ matrix.target }} -p rotrix-server -p rotrix-cli -p rotrix-desktop
+      - name: Package
+        run: |
+          set -eu
+          version="${GITHUB_REF_NAME#v}"
+          staging="rotrix-$version-${{ matrix.platform }}"
+          mkdir -p "$staging"
+          if [ "${{ matrix.platform }}" = "windows-x86_64" ]; then
+            cp "target/${{ matrix.target }}/release/rotrixd.exe" "$staging/"
+            cp "target/${{ matrix.target }}/release/rotrix.exe" "$staging/"
+            cp "target/${{ matrix.target }}/release/rotrix-desktop.exe" "$staging/"
+            cp README.md LICENSE THIRD_PARTY_NOTICES.md "$staging/"
+            zip -r "$staging.zip" "$staging"
+            echo "asset=$staging.zip" >> "$GITHUB_ENV"
+          else
+            cp "target/${{ matrix.target }}/release/rotrixd" "$staging/"
+            cp "target/${{ matrix.target }}/release/rotrix" "$staging/"
+            cp "target/${{ matrix.target }}/release/rotrix-desktop" "$staging/"
+            cp README.md LICENSE THIRD_PARTY_NOTICES.md "$staging/"
+            tar -czf "$staging.tar.gz" "$staging"
+            echo "asset=$staging.tar.gz" >> "$GITHUB_ENV"
+          fi
+          sha256sum "$staging".* > "$staging.sha256"
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            ${{ env.asset }}
+            ${{ env.asset }}.sha256
+          generate_release_notes: true

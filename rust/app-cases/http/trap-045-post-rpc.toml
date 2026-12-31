@@ -1,7 +1,7 @@
 [request]
 method = "POST"
-path = "/rpc/query/%E6%97%A5%E6%9C%AC%E8%AA%9E"
-body = "{}"
+path = "/rpc/query/h%C3%A9llo%20w%C3%B6rld"
+body = '{"args": [{"path": "/tmp/rotrix-appcases/dirs"}]}'
 
 [request.headers]
 content-type = "application/json"

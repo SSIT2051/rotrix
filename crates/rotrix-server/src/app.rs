@@ -16,7 +16,7 @@ use serde_json::{json, Value};
 use std::sync::Arc;
 
 pub fn router(rotrix: Arc<Rotrix>, token: Option<String>) -> Router {
-    let state = Arc::new(AppState { rotrix, token });
+    let state = Arc::new(AppState::new(rotrix, token));
     Router::new()
         .route("/", get(index))
         .route("/healthz", get(healthz))

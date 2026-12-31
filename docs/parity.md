@@ -53,13 +53,48 @@ restarts.
 | --- | --- | --- |
 | Plugin host, permissions, commands | `src/core/plugin/*` | Channels exist, answer `501 notPorted` |
 | NAS / operator administration, pairing | `src/server/*` | Not ported |
-| Tracker subscriptions and updates | `src/core/tracker*` | List read; subscription updates not ported |
-| Media grabbing (yt-dlp), ffmpeg install | `src/main/media/*` | `command:installFfmpeg` answers `notPorted` |
+| Legacy import (v1 data) flow | `src/core/legacy-import/*` | Not ported |
+| Renderer crash recovery / surface probes | `src/main/renderer*` | Not ported |
+| Media grabbing (yt-dlp), ffmpeg install | `src/main/media/*` | Detection queries work; installers answer `notPorted` |
 | GeoIP, DNS fallback, NAT diagnostics | `src/core/geoip`, `bridge` | Not ported |
-| Auto-update, tray, native menus, protocol handler | `src/main/*` | Not ported; `rotrix-desktop` opens a window and nothing else |
-| BitTorrent / Magnet / Metalink engine | aria2 | Delegated to aria2 via `engine.backend = "aria2"` |
+| Tray, native menus, protocol handler, AppImage integration | `src/main/*` | Not ported; `rotrix-desktop` opens a window and nothing else |
+| BitTorrent / Magnet / Metalink engine | aria2 | Delegated to aria2 via `engine.backend = "aria2"`; no Rust swarm engine yet |
+| Torrent creation / `.torrent` parsing | `src/core/torrent*` | Not ported |
 | Electron renderer components | `src/renderer/**` | Replaced by Leptos pages, not a component-by-component port |
 | Speed test providers | `src/shared/schemas/speed-limit.ts` | Settings shape only; no measurement client |
+
+## Ported in the latest pass
+
+These channels now do real work rather than answering `501`:
+
+| Group | Channels | Implementation |
+| --- | --- | --- |
+| Directory preferences | `query:getDirectoryPreferences`, `command:mutateDirectoryPreferences`, `query:listAllowedSaveDirs` | `rotrix_core::dirs`, Motrix's limits (20 favourites, 10 recent) and error codes (`notFound`, `limitReached`, …) |
+| Filesystem browsing | `query:listServerDirectories`, `query:listServerDirectoryLocations`, `query:validateServerDirectory`, `query:validateServerFile`, `command:createServerDirectory` | Real `read_dir`, `canonicalize`, `create_dir_all` |
+| Opening things | `command:openExternal`, `command:revealInFolder`, `command:openTaskFile`, `command:openSettingsDirectory` | `xdg-open` / `open` / `cmd /C start` |
+| Tool detection | `query:getFfmpegDetection`, `query:getYtdlpDetection`, `query:getCliToolStatus`, `query:getFfmpegInstallStatus`, `query:getYtdlpInstallStatus` | `PATH` search with the executable bit |
+| Desktop state | `query:getSystemAccentColor` | `gsettings`, `defaults read`, `HKCU\...\DWM` |
+| Updates | `command:checkForUpdates`, `command:downloadUpdate`, `query:getUpdateState` | GitHub releases API, version compare, asset download; installing is left to the user |
+| Trackers | `command:syncTrackers`, `command:retryTrackerSources`, `query:getTrackerSyncStatus` | Fetch, parse, dedupe, cache to `trackers.json` |
+| Tasks | `command:retryTasks`, `command:moveTasks`, `query:getTaskHttpRetryAvailability`, `query:getTaskActivity`, `query:getTaskInspectorActivity` | Task table plus `rotrix_core::progress` |
+| Windows | `command:close/minimize/toggleMaximize/showMain/showAddTask/resizeWindow` | `WindowController` trait; the desktop shell installs a real webview controller, the server reports `{"ok": false, "target": "headless"}` |
+| Onboarding | `command:acceptDisclaimer`, `command:declineDisclaimer`, `command:setDisclaimerLanguage`, `query:getDisclaimerState`, `command:setCompletionShutdown`, `query:getCompletionShutdown` | Persisted in `settings.json` |
+| Engine hints | `query:getEngineTaskOptions`, `query:getTuningRecommendation` | Derived from settings and live stats |
+
+## Verified in the latest pass
+
+- `scripts/parity/run.sh`: 7,258 cases, all equal — 132 format ×3 functions, 768
+  schedule windows, 1,944 effective-limit combinations, 3,920 media-progress
+  task snapshots (`getDownloadProgress`, `getStageProgress`,
+  `isMediaProcessing`, `getMediaPhaseLabel`, `getOutputSize`,
+  `getProgressSortValue`, `getTransferMetrics`), 10 `finiteProgress`, 30
+  `segmentFraction`, 10 `mediaProgressPercent`, 48 `shareRatio`.
+- `rust-anything app replay`: 334/334 HTTP cases, including the 30 new channel
+  cases; recording has no drift.
+- `cargo test --workspace`: 78 tests.
+- Release binaries: `rotrixd` downloaded a 1 MiB file over HTTP and the sha256
+  matched the source. Windows binaries are cross-compiled with mingw; they were
+  inspected, not executed (no Windows host in the build sandbox).
 
 ## Why `rust-anything go` and `gate` were not the gate here
 

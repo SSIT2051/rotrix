@@ -1,7 +1,7 @@
 [request]
 method = "POST"
-path = "/rpc/%C4%B0stanbul/query:getSpeedLimitSettings"
-body = "{}"
+path = "/rpc/%F0%9F%91%8D%F0%9F%8F%BD%20thumbs/query:getCompletionShutdown"
+body = '{"args": [{}]}'
 
 [request.headers]
 content-type = "application/json"

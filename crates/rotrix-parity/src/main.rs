@@ -5,6 +5,7 @@
 
 use rotrix_core::format::{format_bytes, format_speed, format_speed_limit, ByteValue, UnitSystem};
 use rotrix_core::i18n;
+use rotrix_core::progress::{self, MediaDownload, MediaProgress, ProgressTask};
 use rotrix_core::protocol;
 use rotrix_core::settings::SpeedLimitSettings;
 use rotrix_core::speed_limit::{compute_effective_limits, within_window, LimitContext, LocalTime};
@@ -18,6 +19,24 @@ struct Cases {
     format: Vec<FormatCase>,
     window: Vec<WindowCase>,
     limits: Vec<LimitCase>,
+    progress: Vec<Value>,
+    share: Vec<ShareCase>,
+    #[serde(rename = "pureProgress")]
+    pure_progress: Vec<Value>,
+    segment: Vec<SegmentCase>,
+}
+
+#[derive(Deserialize)]
+struct ShareCase {
+    uploaded: Value,
+    total: Value,
+}
+
+#[derive(Deserialize)]
+struct SegmentCase {
+    downloaded: f64,
+    total: f64,
+    completed: bool,
 }
 
 #[derive(Deserialize)]
@@ -65,6 +84,12 @@ struct Expected {
     speed_limit: Vec<String>,
     window: Vec<bool>,
     limits: Vec<Value>,
+    progress: Vec<Value>,
+    #[serde(rename = "pureProgress")]
+    pure_progress: Vec<f64>,
+    segment: Vec<f64>,
+    percent: Vec<f64>,
+    share: Vec<f64>,
 }
 
 #[derive(Serialize)]
@@ -75,6 +100,110 @@ struct Catalog {
     locales: Vec<String>,
     #[serde(rename = "enUSKeys")]
     en_us_keys: Vec<String>,
+}
+
+/// JSON numbers and the `"NaN"`/`"Infinity"` strings the harness uses for the
+/// values JavaScript can hold and JSON cannot.
+fn number(value: &Value) -> f64 {
+    match value {
+        Value::Number(number) => number.as_f64().unwrap_or(0.0),
+        Value::String(text) => match text.as_str() {
+            "NaN" => f64::NAN,
+            "Infinity" => f64::INFINITY,
+            "-Infinity" => f64::NEG_INFINITY,
+            other => other.parse().unwrap_or(0.0),
+        },
+        _ => f64::NAN,
+    }
+}
+
+fn progress_task(value: &Value) -> ProgressTask {
+    let media = value
+        .get("mediaProgress")
+        .filter(|m| !m.is_null())
+        .map(|m| MediaProgress {
+            version: m.get("version").and_then(Value::as_u64).unwrap_or(1) as u32,
+            phase: m
+                .get("phase")
+                .and_then(Value::as_str)
+                .unwrap_or("preparing")
+                .to_string(),
+            download: MediaDownload {
+                progress: number(
+                    m.get("download")
+                        .and_then(|d| d.get("progress"))
+                        .unwrap_or(&Value::Null),
+                ),
+                completed_parts: m
+                    .get("download")
+                    .and_then(|d| d.get("completedParts"))
+                    .and_then(Value::as_u64)
+                    .unwrap_or(0) as u32,
+                total_parts: m
+                    .get("download")
+                    .and_then(|d| d.get("totalParts"))
+                    .and_then(Value::as_u64)
+                    .unwrap_or(1) as u32,
+                total_bytes: m
+                    .get("download")
+                    .and_then(|d| d.get("totalBytes"))
+                    .filter(|v| !v.is_null())
+                    .map(number),
+            },
+            mux_progress: m.get("muxProgress").filter(|v| !v.is_null()).map(number),
+            output_bytes: m.get("outputBytes").filter(|v| !v.is_null()).map(number),
+        });
+    ProgressTask {
+        kind: match value
+            .get("kind")
+            .and_then(Value::as_str)
+            .unwrap_or("direct")
+        {
+            "bt" => rotrix_core::model::TaskKind::Bt,
+            "hls" => rotrix_core::model::TaskKind::Hls,
+            "mux" => rotrix_core::model::TaskKind::Mux,
+            _ => rotrix_core::model::TaskKind::Direct,
+        },
+        status: match value
+            .get("status")
+            .and_then(Value::as_str)
+            .unwrap_or("queued")
+        {
+            "fetching_metadata" => rotrix_core::TaskStatus::FetchingMetadata,
+            "metadata_ready" => rotrix_core::TaskStatus::MetadataReady,
+            "downloading" => rotrix_core::TaskStatus::Downloading,
+            "finalizing" => rotrix_core::TaskStatus::Finalizing,
+            "seeding" => rotrix_core::TaskStatus::Seeding,
+            "paused" => rotrix_core::TaskStatus::Paused,
+            "completed" => rotrix_core::TaskStatus::Completed,
+            "error" => rotrix_core::TaskStatus::Error,
+            "removed" => rotrix_core::TaskStatus::Removed,
+            _ => rotrix_core::TaskStatus::Queued,
+        },
+        progress: number(value.get("progress").unwrap_or(&Value::Null)),
+        total_bytes: number(value.get("totalBytes").unwrap_or(&Value::Null)),
+        download_speed: number(value.get("downloadSpeed").unwrap_or(&Value::Null)),
+        eta_seconds: number(value.get("etaSeconds").unwrap_or(&Value::Null)),
+        size_when_done: number(value.get("sizeWhenDone").unwrap_or(&Value::Null)),
+        media_progress: media,
+    }
+}
+
+fn json_number(value: f64) -> Value {
+    if value.is_nan() {
+        // `JSON.stringify` writes NaN as null, and so does the harness.
+        Value::Null
+    } else if value.is_infinite() {
+        Value::String(if value > 0.0 { "Infinity" } else { "-Infinity" }.into())
+    } else {
+        serde_json::Number::from_f64(value)
+            .map(Value::Number)
+            .unwrap_or(Value::Null)
+    }
+}
+
+fn opt_number(value: Option<f64>) -> Value {
+    value.map(json_number).unwrap_or(Value::Null)
 }
 
 fn byte_value(value: &Value) -> ByteValue<'_> {
@@ -184,12 +313,63 @@ fn main() -> Result<(), Box<dyn Error>> {
                     serde_json::json!({ "download": profile.download, "upload": profile.upload })
                 })
                 .collect();
+            let progress: Vec<Value> = cases
+                .progress
+                .iter()
+                .map(|case| {
+                    let task = progress_task(case);
+                    let metrics = progress::transfer_metrics(&task);
+                    serde_json::json!({
+                        "downloadProgress": opt_number(progress::download_progress(&task)),
+                        "stageProgress": opt_number(progress::stage_progress(&task)),
+                        "isMediaProcessing": progress::is_media_processing(&task),
+                        "mediaPhaseLabel": progress::media_phase_label(&task),
+                        "outputSize": opt_number(progress::output_size(&task)),
+                        "progressSortValue": opt_number(progress::progress_sort_value(&task)),
+                        "transferMetrics": {
+                            "bytesTotal": opt_number(metrics.bytes_total),
+                            "speedBps": json_number(metrics.speed_bps),
+                            "etaSec": opt_number(metrics.eta_sec),
+                        },
+                    })
+                })
+                .collect();
+            let pure_progress: Vec<f64> = cases
+                .pure_progress
+                .iter()
+                .map(|value| progress::finite_progress(number(value)))
+                .collect();
+            let percent: Vec<f64> = cases
+                .pure_progress
+                .iter()
+                .map(|value| progress::media_progress_percent(number(value)))
+                .collect();
+            let segment: Vec<f64> = cases
+                .segment
+                .iter()
+                .map(|case| progress::segment_fraction(case.downloaded, case.total, case.completed))
+                .collect();
+            let share: Vec<f64> = cases
+                .share
+                .iter()
+                .map(|case| {
+                    rotrix_core::format::share_ratio_number(
+                        number(&case.uploaded),
+                        number(&case.total),
+                    )
+                })
+                .collect();
             let expected = Expected {
                 format,
                 speed,
                 speed_limit,
                 window,
                 limits,
+                progress,
+                pure_progress,
+                segment,
+                percent,
+                share,
             };
             std::fs::write(out_path, serde_json::to_string(&expected)?)?;
             Ok(())

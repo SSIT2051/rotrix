@@ -177,13 +177,19 @@ pub fn format_speed_limit(value: ByteValue<'_>, unit_system: UnitSystem) -> Stri
     format!("{number} {}/s", parts.unit)
 }
 
-/// `shareRatio` from `share-ratio.ts`.
-pub fn share_ratio(uploaded_bytes: u64, total_bytes: u64) -> f64 {
-    if total_bytes == 0 {
-        0.0
+/// `shareRatio` from `share-ratio.ts`, with the JavaScript number semantics:
+/// a non-finite operand or a zero total yields 0, negatives clamp at 0.
+pub fn share_ratio_number(uploaded_bytes: f64, total_bytes: f64) -> f64 {
+    if total_bytes > 0.0 && total_bytes.is_finite() && uploaded_bytes.is_finite() {
+        uploaded_bytes.max(0.0) / total_bytes
     } else {
-        uploaded_bytes as f64 / total_bytes as f64
+        0.0
     }
+}
+
+/// `shareRatio` for the byte counters the task table keeps.
+pub fn share_ratio(uploaded_bytes: u64, total_bytes: u64) -> f64 {
+    share_ratio_number(uploaded_bytes as f64, total_bytes as f64)
 }
 
 /// `extractExtension` from `path-ext.ts`.

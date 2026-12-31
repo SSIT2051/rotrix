@@ -1,7 +1,7 @@
 [request]
 method = "POST"
-path = "/rpc/%F0%9F%91%A8%E2%80%8D%F0%9F%91%A9%E2%80%8D%F0%9F%91%A7%20family/query:getGeneralSettings"
-body = "{}"
+path = "/rpc/query/%F0%9F%91%8D%F0%9F%8F%BD%20thumbs"
+body = '{"args": [{"path": "/tmp/rotrix-appcases/dirs/nope"}]}'
 
 [request.headers]
 content-type = "application/json"
@@ -11,4 +11,4 @@ status = 404
 optional_headers = []
 
 [response.headers]
-content-type = "text/html; charset=utf-8"
+content-type = "application/json"
