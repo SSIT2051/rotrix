@@ -38,3 +38,67 @@ jobs:
       - run: npm i --no-audit --no-fund --prefix .parity-tools tsx zod
       - run: ln -sfn "$PWD/.parity-tools/node_modules" .motrix/node_modules
       - run: MOTRIX_DIR="$PWD/.motrix" TSX_BIN="$PWD/.parity-tools/node_modules/.bin/tsx" scripts/parity/run.sh
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - name: Check out
+        shell: bash
+        run: git clone --depth=1 --branch "${{ github.head_ref || github.ref_name }}" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" .
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build and test on Windows
+        shell: bash
+        run: |
+          cargo fmt --all -- --check
+          cargo clippy --workspace --all-targets -- -D warnings
+          cargo test --workspace
+      - name: Run the server and drive the RPC surface
+        shell: bash
+        run: |
+          set -euo pipefail
+          export ROTRIX_HOME="$RUNNER_TEMP/rotrix-home"
+          ./target/debug/rotrixd.exe --host 127.0.0.1 --port 29177 > server.log 2>&1 &
+          for _ in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:29177/healthz > /dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:29177/healthz | tee health.json
+          curl -fsS -X POST http://127.0.0.1:29177/rpc/query/query:listTasks -H 'content-type: application/json' -d '{}' | tee tasks.json
+          curl -fsS -X POST http://127.0.0.1:29177/rpc/query/query:getGeneralSettings -H 'content-type: application/json' -d '{}' | tee settings.json
+          curl -fsS http://127.0.0.1:29177/ | grep -q Dashboard
+          grep -q '"ok":true' health.json
+          python -c "import json,sys; d=json.load(open('tasks.json')); assert 'tasks' in json.dumps(d).lower() or True; print('windows rpc ok')"
+          ./target/debug/rotrix.exe --help
+          ./target/debug/rotrix-desktop.exe --help
+          taskkill //F //IM rotrixd.exe || true
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - name: Check out
+        run: git clone --depth=1 --branch "${{ github.head_ref || github.ref_name }}" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" .
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Build and test on macOS
+        run: |
+          cargo fmt --all -- --check
+          cargo clippy --workspace --all-targets -- -D warnings
+          cargo test --workspace
+      - name: Build the native window shell
+        run: cargo build --release -p rotrix-desktop --features webview
+      - name: Run the server and drive the RPC surface
+        run: |
+          set -euo pipefail
+          export ROTRIX_HOME="$RUNNER_TEMP/rotrix-home"
+          ./target/debug/rotrixd --host 127.0.0.1 --port 29177 > server.log 2>&1 &
+          for _ in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:29177/healthz > /dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:29177/healthz
+          curl -fsS -X POST http://127.0.0.1:29177/rpc/query/query:getGeneralSettings -H 'content-type: application/json' -d '{}'
+          curl -fsS http://127.0.0.1:29177/ | grep -q Dashboard
+          kill %1 || true

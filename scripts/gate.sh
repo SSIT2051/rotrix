@@ -33,6 +33,13 @@ if command -v rust-anything >/dev/null 2>&1 && [ -d rust/app-cases ]; then
   # Recorded directory cases expect this fixture tree to exist.
   mkdir -p /tmp/rotrix-appcases/dirs/alpha /tmp/rotrix-appcases/dirs/beta
   rust-anything app replay . --build "env ROTRIX_HOME=/tmp/rotrix-gate ROTRIX_ACCENT_COLOR=#3584e4 ./target/debug/rotrixd --host 127.0.0.1 --port {port}" || exit 1
+
+  # `gate` is rust-anything's definition of done for a hand-translated port: it
+  # builds rust/ (the app entry point), replays the same recorded cases and adds
+  # the checks `app replay` does not run (fmt, clippy, unsafe, ported, lockfile).
+  step "rust-anything gate"
+  cargo build -q -p rotrix-app || exit 1
+  rust-anything gate . --build "env ROTRIX_HOME=/tmp/rotrix-gate ROTRIX_ACCENT_COLOR=#3584e4 ROTRIX_PORT={port} target/debug/rotrix-app" || exit 1
 else
   step "recorded HTTP replay (skipped: rust-anything not installed)"
 fi

@@ -75,3 +75,58 @@ jobs:
             ${{ env.asset }}
             ${{ env.asset }}.sha256
           body_path: docs/release-notes.md
+
+  build-macos:
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            platform: macos-arm64
+          - target: x86_64-apple-darwin
+            platform: macos-x86_64
+    steps:
+      - name: Check out
+        run: git clone --depth=1 --branch "${{ github.ref_name }}" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" .
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+      - name: Build the native window shell
+        run: cargo build --release --target ${{ matrix.target }} -p rotrix-desktop --features webview
+      - name: Build
+        run: cargo build --release --target ${{ matrix.target }} -p rotrix-server -p rotrix-cli -p rotrix-desktop
+      - name: Package
+        run: |
+          set -eu
+          version="${GITHUB_REF_NAME#v}"
+          staging="rotrix-$version-${{ matrix.platform }}"
+          bin="target/${{ matrix.target }}/release"
+          mkdir -p "$staging"
+          cp README.md LICENSE THIRD_PARTY_NOTICES.md "$staging/"
+          cp "$bin/rotrixd" "$bin/rotrix" "$bin/rotrix-desktop" "$staging/"
+          cp "$bin/rotrix-desktop" "$staging/rotrix-desktop-webview"
+          codesign --force --sign - "$staging/rotrixd" "$staging/rotrix" "$staging/rotrix-desktop" "$staging/rotrix-desktop-webview" || true
+          archive="$staging.tar.gz"
+          tar -czf "$archive" "$staging"
+          shasum -a 256 "$archive" > "$archive.sha256"
+          echo "asset=$archive" >> "$GITHUB_ENV"
+      - name: Smoke the packaged binaries
+        run: |
+          set -eu
+          export ROTRIX_HOME="$RUNNER_TEMP/rotrix-home"
+          ./target/${{ matrix.target }}/release/rotrixd --host 127.0.0.1 --port 29178 > server.log 2>&1 &
+          for _ in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:29178/healthz > /dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:29178/healthz
+          curl -fsS http://127.0.0.1:29178/ | grep -q Dashboard
+          kill %1 || true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            ${{ env.asset }}
+            ${{ env.asset }}.sha256
+          body_path: docs/release-notes.md

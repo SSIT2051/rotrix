@@ -3,3 +3,6 @@
 /.parity-tools
 /.motrix
 /dist
+
+# rust-anything run state
+rust/.rust-anything/
