@@ -20,7 +20,11 @@ jobs:
           - target: x86_64-pc-windows-gnu
             platform: windows-x86_64
     steps:
+      # Checkout by tag name, not SHA: this repository uses the SHA-256 object
+      # format, and the runner cannot fetch a 64-character commit id.
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}

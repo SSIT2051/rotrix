@@ -9,7 +9,11 @@ jobs:
   rust:
     runs-on: ubuntu-24.04
     steps:
+      # Checkout by ref, not SHA: this repository uses the SHA-256 object
+      # format, and the runner cannot fetch a 64-character commit id.
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
@@ -22,6 +26,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - uses: actions/checkout@v4
