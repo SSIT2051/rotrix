@@ -225,6 +225,9 @@ pub enum EngineState {
 pub enum EngineBackend {
     Aria2,
     Native,
+    /// Pure-Rust BitTorrent engine (librqbit); the aria2-free path for BT and
+    /// magnet tasks.
+    Rqbit,
 }
 
 impl EngineBackend {
@@ -232,6 +235,7 @@ impl EngineBackend {
         match self {
             EngineBackend::Aria2 => "aria2",
             EngineBackend::Native => "native",
+            EngineBackend::Rqbit => "rqbit",
         }
     }
 }
@@ -243,6 +247,7 @@ impl std::str::FromStr for EngineBackend {
         match s.trim().to_ascii_lowercase().as_str() {
             "aria2" => Ok(EngineBackend::Aria2),
             "native" | "rotrix" | "builtin" => Ok(EngineBackend::Native),
+            "rqbit" | "librqbit" | "rust" => Ok(EngineBackend::Rqbit),
             other => Err(format!("unknown engine backend: {other}")),
         }
     }

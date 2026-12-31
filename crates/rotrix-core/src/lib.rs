@@ -16,20 +16,28 @@
 //!   of Motrix's OS integration.
 
 pub mod aria2;
+pub mod bt_engine;
 pub mod dirs;
 pub mod events;
 pub mod format;
+pub mod graphics_recovery;
 pub mod i18n;
+pub mod legacy_import;
 pub mod model;
+pub mod nas;
+pub mod nat;
 pub mod native;
 pub mod platform;
+pub mod plugins;
 pub mod progress;
 pub mod protocol;
+pub mod renderer;
 pub mod rpc;
 pub mod secret;
 pub mod settings;
 pub mod speed_limit;
 pub mod tasks;
+pub mod torrent;
 pub mod trackers;
 pub mod update;
 pub mod window;
@@ -68,5 +76,9 @@ impl Rotrix {
 
     pub fn version() -> &'static str {
         env!("CARGO_PKG_VERSION")
+    }
+
+    pub fn uuid_v4() -> String {
+        uuid::Uuid::new_v4().to_string()
     }
 }

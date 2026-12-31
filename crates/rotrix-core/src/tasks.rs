@@ -5,6 +5,8 @@
 //! `src/core/speed-limit/speed-limit-controller.ts`.
 
 use crate::events::EventBus;
+pub const RQBIT_VERSION: &str = "9.1.0";
+
 use crate::model::{
     EngineBackend, EngineState, EngineStatus, GlobalStats, Notification, NotificationLevel,
     SpeedPoint, Task, TaskError, TaskResult, TaskStatus,
@@ -96,6 +98,35 @@ fn restore_tasks(tasks: Vec<Task>) -> Vec<Task> {
         .collect()
 }
 
+fn is_bt_task(task: &Task) -> bool {
+    matches!(
+        task.task_type,
+        crate::model::TaskType::Magnet
+            | crate::model::TaskType::Bt
+            | crate::model::TaskType::Metalink
+    )
+}
+
+fn base64_decode(value: &str) -> Option<Vec<u8>> {
+    use base64::Engine;
+    base64::engine::general_purpose::STANDARD
+        .decode(value.trim())
+        .ok()
+}
+
+fn selected_indexes(task: &Task) -> Option<Vec<usize>> {
+    if task.files.is_empty() || task.files.iter().all(|file| file.selected) {
+        return None;
+    }
+    Some(
+        task.files
+            .iter()
+            .filter(|file| file.selected)
+            .map(|file| file.index)
+            .collect(),
+    )
+}
+
 fn restored_notifications(dir: &Path) -> Vec<Notification> {
     let path = dir.join("notifications.json");
     std::fs::read_to_string(path)
@@ -122,6 +153,7 @@ pub struct TaskManager {
     backend: EngineBackend,
     status: RwLock<EngineStatus>,
     aria2: Option<Aria2Client>,
+    bt: tokio::sync::OnceCell<Arc<crate::bt_engine::BtEngine>>,
     global_limit: Arc<AtomicU64>,
     data_dir: PathBuf,
     task_store: TaskStore,
@@ -148,6 +180,11 @@ impl TaskManager {
         if backend == EngineBackend::Native {
             status.state = EngineState::Ready;
             status.version = Some(format!("rotrix-native {}", env!("CARGO_PKG_VERSION")));
+            status.started_at = Some(chrono::Utc::now().timestamp_millis());
+        }
+        if backend == EngineBackend::Rqbit {
+            status.state = EngineState::Ready;
+            status.version = Some(format!("librqbit {}", RQBIT_VERSION));
             status.started_at = Some(chrono::Utc::now().timestamp_millis());
         }
         let aria2 = if backend == EngineBackend::Aria2 {
@@ -182,6 +219,7 @@ impl TaskManager {
             backend,
             status: RwLock::new(status),
             aria2,
+            bt: tokio::sync::OnceCell::new(),
             global_limit,
             data_dir,
             task_store,
@@ -194,6 +232,28 @@ impl TaskManager {
 
     pub fn backend(&self) -> EngineBackend {
         self.backend
+    }
+
+    /// Lazily start the pure-Rust BitTorrent engine. Only BT/magnet paths need
+    /// it, so ordinary HTTP downloads never pay for a DHT session.
+    pub async fn bt_engine(&self) -> TaskResult<Arc<crate::bt_engine::BtEngine>> {
+        let dir = {
+            let settings = self.settings.read().await;
+            let configured = PathBuf::from(&settings.app.default_save_dir);
+            if settings.app.default_save_dir.trim().is_empty() {
+                default_download_dir()
+            } else {
+                configured
+            }
+        };
+        self.bt
+            .get_or_try_init(|| async move {
+                crate::bt_engine::BtEngine::start(&dir)
+                    .await
+                    .map_err(TaskError::Invalid)
+            })
+            .await
+            .cloned()
     }
 
     pub fn data_dir(&self) -> &PathBuf {
@@ -312,10 +372,11 @@ impl TaskManager {
             crate::model::TaskType::Magnet
                 | crate::model::TaskType::Bt
                 | crate::model::TaskType::Metalink
-        ) && self.backend != EngineBackend::Aria2
+        ) && !matches!(self.backend, EngineBackend::Aria2 | EngineBackend::Rqbit)
         {
             return Err(TaskError::Invalid(
-                "BitTorrent/magnet tasks need the aria2 backend (Settings → Engine)".into(),
+                "BitTorrent/magnet tasks need the aria2 or rqbit backend (Settings → Engine)"
+                    .into(),
             ));
         }
 
@@ -340,8 +401,70 @@ impl TaskManager {
         }
         self.events
             .publish(events::TASK_UPDATED, serde_json::json!({ "task": task }));
+        if self.backend == EngineBackend::Rqbit
+            && matches!(
+                task.task_type,
+                crate::model::TaskType::Magnet
+                    | crate::model::TaskType::Bt
+                    | crate::model::TaskType::Metalink
+            )
+        {
+            let engine = self.bt_engine().await?;
+            let uri = task.uris.first().cloned().unwrap_or_default();
+            let only_files = selected_indexes(&task);
+            let outcome = if uri.starts_with("magnet:") || uri.starts_with("http") {
+                engine
+                    .add_url(&task.id, &uri, Some(&task.save_dir), only_files, false)
+                    .await
+            } else {
+                match std::fs::read(&uri) {
+                    Ok(bytes) => {
+                        engine
+                            .add_bytes(&task.id, bytes, Some(&task.save_dir), only_files, false)
+                            .await
+                    }
+                    Err(error) => Err(error.to_string()),
+                }
+            };
+            match outcome {
+                Ok(snapshot) => {
+                    let mut updated = task.clone();
+                    snapshot.apply(&mut updated);
+                    if !snapshot.name.is_empty() {
+                        updated.name = snapshot.name.clone();
+                        updated.filename = snapshot.name;
+                    }
+                    updated.touch();
+                    self.replace_task(updated.clone()).await;
+                    task = updated;
+                }
+                Err(message) => {
+                    let mut updated = task.clone();
+                    updated.status = TaskStatus::Error;
+                    updated.error_message = Some(message);
+                    updated.touch();
+                    self.replace_task(updated.clone()).await;
+                    task = updated;
+                }
+            }
+        }
         self.scheduler_tick().await;
         Ok(task)
+    }
+
+    async fn replace_task(&self, task: Task) {
+        {
+            let mut state = self.state.lock().await;
+            state.tasks.insert(task.id.clone(), task.clone());
+        }
+        self.events
+            .publish(events::TASK_UPDATED, serde_json::json!({ "task": task }));
+        self.persist().await;
+    }
+
+    /// The already-started engine, if a BT task has run in this session.
+    pub fn started_bt_engine(&self) -> Option<Arc<crate::bt_engine::BtEngine>> {
+        self.bt.get().cloned()
     }
 
     /// Add a BitTorrent task from a base64 `.torrent` payload (aria2 backend).
@@ -350,9 +473,59 @@ impl TaskManager {
         base64: &str,
         options: AddTaskOptions,
     ) -> TaskResult<Task> {
+        if self.backend == EngineBackend::Rqbit {
+            let bytes = base64_decode(base64)
+                .ok_or_else(|| TaskError::Invalid("invalid base64 payload".into()))?;
+            let meta = crate::torrent::parse_torrent(&bytes)
+                .map_err(|error| TaskError::Invalid(error.to_string()))?;
+            let name = meta
+                .get("name")
+                .and_then(|value| value.as_str())
+                .unwrap_or("torrent")
+                .to_string();
+            let save_dir = match options.save_dir {
+                Some(dir) => dir,
+                None => self.settings.read().await.app.default_save_dir.clone(),
+            };
+            let id = uuid::Uuid::new_v4().to_string();
+            let mut task = Task::new(
+                id.clone(),
+                id.clone(),
+                vec![format!("torrent://{name}")],
+                save_dir.clone(),
+                name.clone(),
+            );
+            task.task_type = crate::model::TaskType::Bt;
+            task.kind = crate::model::TaskKind::Bt;
+            task.filename = options.filename.clone().unwrap_or(name);
+            task.category = options.category;
+            task.status = TaskStatus::Queued;
+            {
+                let mut state = self.state.lock().await;
+                state.order.push(id.clone());
+                state.tasks.insert(id.clone(), task.clone());
+            }
+            self.events
+                .publish(events::TASK_UPDATED, serde_json::json!({ "task": task }));
+            let engine = self.bt_engine().await?;
+            let mut updated = task.clone();
+            match engine
+                .add_bytes(&task.id, bytes, Some(&save_dir), None, false)
+                .await
+            {
+                Ok(snapshot) => snapshot.apply(&mut updated),
+                Err(message) => {
+                    updated.status = TaskStatus::Error;
+                    updated.error_message = Some(message);
+                }
+            }
+            updated.touch();
+            self.replace_task(updated.clone()).await;
+            return Ok(updated);
+        }
         if self.backend != EngineBackend::Aria2 {
             return Err(TaskError::Invalid(
-                "torrent tasks need the aria2 backend".into(),
+                "torrent tasks need the aria2 or rqbit backend".into(),
             ));
         }
         let settings = self.settings.read().await.clone();
@@ -437,6 +610,9 @@ impl TaskManager {
     }
 
     pub async fn set_selected_files(&self, id: &str, indexes: &[usize]) -> TaskResult<Task> {
+        if let Some(engine) = self.started_bt_engine() {
+            let _ = engine.set_only_files(id, indexes).await;
+        }
         let mut state = self.state.lock().await;
         let task = state
             .tasks
@@ -462,6 +638,9 @@ impl TaskManager {
                 let _ = client.pause(&gid).await;
             }
         }
+        if let Some(engine) = self.started_bt_engine() {
+            let _ = engine.pause(id).await;
+        }
         self.mutate(id, |task| {
             if !task.status.is_terminal() {
                 task.status = TaskStatus::Paused;
@@ -484,6 +663,9 @@ impl TaskManager {
             if let Some(gid) = self.gid_for(id).await {
                 let _ = client.unpause(&gid).await;
             }
+        }
+        if let Some(engine) = self.started_bt_engine() {
+            let _ = engine.resume(id).await;
         }
         let updated = self
             .mutate(id, |task| {
@@ -530,6 +712,9 @@ impl TaskManager {
             if let Some(gid) = self.gid_for(id).await {
                 let _ = client.remove(&gid).await;
             }
+        }
+        if let Some(engine) = self.started_bt_engine() {
+            let _ = engine.remove(id, delete_file).await;
         }
         let mut state = self.state.lock().await;
         let task = state
@@ -729,6 +914,40 @@ impl TaskManager {
                 .count();
             (snapshots, queued, active)
         };
+
+        if let Some(engine) = self.started_bt_engine() {
+            let bt_ids: Vec<String> = {
+                let state = self.state.lock().await;
+                state
+                    .order
+                    .iter()
+                    .filter(|id| state.tasks.get(*id).map(is_bt_task).unwrap_or(false))
+                    .cloned()
+                    .collect()
+            };
+            for id in bt_ids {
+                let Some(snapshot) = engine.snapshot(&id).await else {
+                    continue;
+                };
+                let (updated, changed) = {
+                    let mut state = self.state.lock().await;
+                    let Some(task) = state.tasks.get_mut(&id) else {
+                        continue;
+                    };
+                    let before = task.status;
+                    snapshot.apply(task);
+                    if task.progress >= 1.0 && task.finished_at.is_none() {
+                        task.finished_at = Some(chrono::Utc::now().timestamp_millis());
+                    }
+                    task.touch();
+                    (task.clone(), before != task.status)
+                };
+                if changed {
+                    self.events
+                        .publish(events::TASK_UPDATED, serde_json::json!({ "task": updated }));
+                }
+            }
+        }
 
         // Start queued tasks up to the concurrency cap.
         if self.backend == EngineBackend::Native {
@@ -995,6 +1214,58 @@ mod tests {
             TaskManager::new(store, settings, dir.path().to_path_buf(), EventBus::new()),
             dir,
         )
+    }
+
+    async fn rqbit_manager() -> (Arc<TaskManager>, tempfile::TempDir) {
+        let dir = tempfile::tempdir().unwrap();
+        let store = SettingsStore::in_data_dir(dir.path());
+        let mut settings = Settings::default();
+        settings.app.default_save_dir = dir.path().to_string_lossy().into_owned();
+        settings.engine.backend = "rqbit".into();
+        (
+            TaskManager::new(store, settings, dir.path().to_path_buf(), EventBus::new()),
+            dir,
+        )
+    }
+
+    #[tokio::test]
+    async fn rqbit_backend_adds_and_tracks_a_torrent() {
+        let (manager, dir) = rqbit_manager().await;
+        let payload = dir.path().join("payload.bin");
+        std::fs::write(&payload, vec![7u8; 24 * 1024]).unwrap();
+        let created = crate::torrent::create_torrent(
+            &payload,
+            &crate::torrent::CreateTorrentOptions::default(),
+        )
+        .unwrap();
+        use base64::Engine;
+        let base64 = base64::engine::general_purpose::STANDARD.encode(&created.bytes);
+
+        let task = manager
+            .add_torrent_base64(
+                &base64,
+                AddTaskOptions {
+                    save_dir: Some(dir.path().to_string_lossy().into_owned()),
+                    filename: None,
+                    category: None,
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(task.task_type, crate::model::TaskType::Bt);
+        assert_eq!(manager.backend(), EngineBackend::Rqbit);
+        let engine = manager.started_bt_engine().expect("engine started");
+        let snapshot = engine.snapshot(&task.id).await.expect("managed torrent");
+        assert!(!snapshot.info_hash.is_empty());
+        assert_eq!(snapshot.files.len(), 1);
+        assert!(snapshot.total_bytes >= 24 * 1024);
+
+        let paused = manager.pause(&task.id).await.unwrap();
+        assert_eq!(paused.status, TaskStatus::Paused);
+        let resumed = manager.resume(&task.id).await.unwrap();
+        assert_ne!(resumed.status, TaskStatus::Error);
+        let removed = manager.remove(&task.id, false).await.unwrap();
+        assert_eq!(removed.id, task.id);
     }
 
     #[tokio::test]
