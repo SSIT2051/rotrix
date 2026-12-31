@@ -93,7 +93,16 @@ pub fn detect_binary(name: &str) -> Option<PathBuf> {
 }
 
 /// `query:getSystemAccentColor`: the desktop's accent colour as `#rrggbb`.
+///
+/// `ROTRIX_ACCENT_COLOR` overrides the desktop setting, for themes and for the
+/// recorded cases, whose answers would otherwise depend on the machine.
 pub fn system_accent_color() -> Option<String> {
+    if let Some(forced) = std::env::var("ROTRIX_ACCENT_COLOR")
+        .ok()
+        .filter(|v| !v.is_empty())
+    {
+        return Some(forced);
+    }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
         let output = Command::new("gsettings")
@@ -144,7 +153,7 @@ pub fn system_accent_color() -> Option<String> {
         let r = abgr & 0xFF;
         let g = (abgr >> 8) & 0xFF;
         let b = (abgr >> 16) & 0xFF;
-        Some(format!("#{r:02x}{g:02x}{b:02x}"))
+        return Some(format!("#{r:02x}{g:02x}{b:02x}"));
     }
     #[allow(unreachable_code)]
     None

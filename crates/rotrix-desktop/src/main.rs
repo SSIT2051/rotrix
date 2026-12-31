@@ -84,8 +84,7 @@ fn start_server(args: &Args) -> Result<String, Box<dyn std::error::Error>> {
     listener.set_nonblocking(true)?;
     let addr = listener.local_addr()?;
     let rotrix = Arc::new(Rotrix::boot(args.data_dir.clone())?);
-    rotrix.manager.start_background();
-    let router = rotrix_server::app::router(rotrix, args.token.clone());
+    let router = rotrix_server::app::router(rotrix.clone(), args.token.clone());
     std::thread::spawn(move || {
         let runtime = match tokio::runtime::Builder::new_multi_thread()
             .enable_all()
@@ -98,6 +97,8 @@ fn start_server(args: &Args) -> Result<String, Box<dyn std::error::Error>> {
             }
         };
         runtime.block_on(async move {
+            // The manager spawns its scheduler, so it needs the runtime first.
+            rotrix.manager.start_background();
             let listener = match tokio::net::TcpListener::from_std(listener) {
                 Ok(listener) => listener,
                 Err(error) => {

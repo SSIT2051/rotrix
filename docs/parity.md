@@ -89,12 +89,22 @@ These channels now do real work rather than answering `501`:
   `isMediaProcessing`, `getMediaPhaseLabel`, `getOutputSize`,
   `getProgressSortValue`, `getTransferMetrics`), 10 `finiteProgress`, 30
   `segmentFraction`, 10 `mediaProgressPercent`, 48 `shareRatio`.
-- `rust-anything app replay`: 334/334 HTTP cases, including the 30 new channel
-  cases; recording has no drift.
-- `cargo test --workspace`: 78 tests.
-- Release binaries: `rotrixd` downloaded a 1 MiB file over HTTP and the sha256
-  matched the source. Windows binaries are cross-compiled with mingw; they were
-  inspected, not executed (no Windows host in the build sandbox).
+- `rust-anything app replay`: 334/334 HTTP cases, including the new channel
+  cases; recording has no drift. Replay runs with `ROTRIX_ACCENT_COLOR` set,
+  because `query:getSystemAccentColor` answers with the machine's setting
+  otherwise.
+- `cargo test --workspace`: 79 tests, including a test that runs the desktop
+  binary and fetches the dashboard from it.
+- Release binaries: the unpacked `rotrixd` + `rotrix` downloaded a 1 MiB file
+  over HTTP and the sha256 matched the source. Windows binaries are
+  cross-compiled with mingw; their import table lists only system DLLs
+  (`KERNEL32`, `bcrypt`, `ws2_32`, `shell32`, …) but they were not executed
+  (no Windows host in the build sandbox).
+- The desktop shell ran in a real WebKitGTK window under Xvfb and navigated from
+  the dashboard to settings; `docs/screenshots/` holds both frames. Running it
+  this way found a real bug: the engine's scheduler was started outside a Tokio
+  runtime, which panicked before the server came up. Fixed, and the new
+  `crates/rotrix-desktop/tests/headless.rs` keeps it fixed.
 
 ## Why `rust-anything go` and `gate` were not the gate here
 

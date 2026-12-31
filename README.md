@@ -25,6 +25,8 @@ surface against the original's own code rather than against a description of it.
 | OS integration | `rotrix-core` | Directory preferences with Motrix's error codes, filesystem browsing, file/folder opening, binary detection, accent colour, GitHub-release updates, tracker sync, window controller |
 | Parity | `rotrix-parity` | The Rust side of the Motrix-vs-Rotrix contract harness |
 
+![Dashboard](docs/screenshots/dashboard.png)
+
 ## Download
 
 Releases carry Linux and Windows binaries:
@@ -34,6 +36,8 @@ Releases carry Linux and Windows binaries:
 | `rotrix-<version>-linux-x86_64.tar.gz` | `rotrixd`, `rotrix`, `rotrix-desktop`, licence and notices |
 | `rotrix-<version>-windows-x86_64.zip` | the same three as `.exe` |
 | `SHA256SUMS.txt` | checksums for both |
+
+The screenshot above is the app in a native WebKitGTK window, not a mockup.
 
 ```bash
 tar -xzf rotrix-0.1.0-linux-x86_64.tar.gz
@@ -48,6 +52,7 @@ cd rotrix-0.1.0-linux-x86_64
 ```bash
 cargo run -p rotrix-server -- --host 127.0.0.1 --port 29100   # rotrixd
 cargo run -p rotrix-desktop                                    # app shell (browser)
+cargo run -p rotrix-desktop --features webview                 # native window (needs libwebkit2gtk-4.1-dev)
 cargo run -p rotrix-cli -- add https://example.com/ubuntu.iso --dir ~/Downloads
 ```
 

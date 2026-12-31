@@ -14,7 +14,7 @@ path = "src/main.rs"
 default = []
 # Native window on Linux/Windows/macOS through the system webview.
 # Linux needs libwebkit2gtk-4.1-dev at build time.
-webview = ["dep:wry", "dep:tao"]
+webview = ["dep:wry", "dep:tao", "wry/os-webview"]
 
 [dependencies]
 rotrix-core = { path = "../rotrix-core" }
@@ -27,3 +27,6 @@ tracing-subscriber.workspace = true
 webbrowser = "1"
 wry = { version = "0.58", optional = true, default-features = false }
 tao = { version = "0.38", optional = true }
+
+[dev-dependencies]
+tempfile = "3"

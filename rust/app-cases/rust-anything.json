@@ -4,6 +4,7 @@
   "run": [
     "env",
     "ROTRIX_HOME=/tmp/rotrix-appcases",
+    "ROTRIX_ACCENT_COLOR=#3584e4",
     "./target/debug/rotrixd",
     "--host",
     "127.0.0.1",

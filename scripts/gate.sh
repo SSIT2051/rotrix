@@ -30,7 +30,7 @@ fi
 if command -v rust-anything >/dev/null 2>&1 && [ -d rust/app-cases ]; then
   step "recorded HTTP replay"
   cargo build -q -p rotrix-server || exit 1
-  rust-anything app replay . --build "env ROTRIX_HOME=/tmp/rotrix-gate ./target/debug/rotrixd --host 127.0.0.1 --port {port}" || exit 1
+  rust-anything app replay . --build "env ROTRIX_HOME=/tmp/rotrix-gate ROTRIX_ACCENT_COLOR=#3584e4 ./target/debug/rotrixd --host 127.0.0.1 --port {port}" || exit 1
 else
   step "recorded HTTP replay (skipped: rust-anything not installed)"
 fi
