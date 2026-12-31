@@ -29,13 +29,14 @@ surface against the original's own code rather than against a description of it.
 
 ## Download
 
-Releases carry Linux and Windows binaries:
+[Releases](https://github.com/SSIT2051/rotrix/releases) carry Linux and Windows
+binaries built by `.github/workflows/release.yml`:
 
 | File | Contents |
 | --- | --- |
 | `rotrix-<version>-linux-x86_64.tar.gz` | `rotrixd`, `rotrix`, `rotrix-desktop`, `rotrix-desktop-webview`, licence and notices |
 | `rotrix-<version>-windows-x86_64.zip` | the same as `.exe`, plus `WebView2Loader.dll` for the native window |
-| `SHA256SUMS.txt` | checksums for both |
+| `rotrix-<version>-<platform>.*.sha256` | checksum for each archive |
 
 `rotrix-desktop` opens the UI in your browser; `rotrix-desktop-webview` opens it
 in a native window (WebKitGTK on Linux, WebView2 on Windows).
@@ -49,6 +50,12 @@ cd rotrix-0.1.0-linux-x86_64
 ./rotrix --url http://127.0.0.1:29100 add https://example.com/file.iso
 ./rotrix-desktop                                  # app shell in a browser
 ./rotrix-desktop-webview                          # app shell in a native window
+```
+
+Verify a download before running it:
+
+```bash
+sha256sum -c rotrix-0.1.0-linux-x86_64.tar.gz.sha256
 ```
 
 ## Run it
@@ -75,7 +82,7 @@ Data lives in `ROTRIX_HOME` (default: the platform data directory), holding
 ## Verify it
 
 ```bash
-cargo test --workspace          # 54 tests
+cargo test --workspace          # 79 tests
 cargo clippy --workspace --all-targets
 scripts/parity/run.sh           # contract parity against a Motrix checkout
 scripts/gate.sh                 # everything, plus the recorded HTTP replay
@@ -104,18 +111,24 @@ replayed against `rotrixd`:
 
 ```bash
 rust-anything app replay . --build "env ROTRIX_HOME=/tmp/rotrix-replay ./target/debug/rotrixd --host 127.0.0.1 --port {port}"
-# 133/133 cases passed
+# 334/334 cases passed
 rust-anything app drift . --build "…"   # No drift.
 ```
+
+GitHub Actions runs the same checks (`.github/workflows/ci.yml`), and
+`.github/workflows/release.yml` builds the release archives on a tag. One
+practical note: this repository stores SHA-256 object ids, and `actions/checkout`
+asks for git protocol v2, which the server answers with
+`mismatched algorithms: client sha1; server sha256`. Both workflows therefore run
+`git clone --depth=1 --branch …` instead of the checkout action.
 
 ## Where the port stands
 
 Motrix is 98 units by `rust-anything analyze`. The product surfaces above are
 ported and verified. The rest of the tree — plugin host and permissions, NAS and
-operator administration, tracker subscriptions, media/yt-dlp grabbing, GeoIP,
-auto-update, tray and native menus, the Electron renderer's Vue components — is
-either scaffolded (channels answer `501 notPorted` with Motrix's own channel
-name) or not started. See [docs/parity.md](docs/parity.md) for the exact list and
+operator administration, media/yt-dlp grabbing, GeoIP, tray and native menus,
+and the Electron renderer's Vue components — is either scaffolded (channels
+answer `501 notPorted` with Motrix's own channel name) or not started. See [docs/parity.md](docs/parity.md) for the exact list and
 [docs/architecture.md](docs/architecture.md) for how the crates map onto Motrix's
 processes.
 
