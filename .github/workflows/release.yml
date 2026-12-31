@@ -20,11 +20,10 @@ jobs:
           - target: x86_64-pc-windows-gnu
             platform: windows-x86_64
     steps:
-      # Checkout by tag name, not SHA: this repository uses the SHA-256 object
-      # format, and the runner cannot fetch a 64-character commit id.
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.ref_name }}
+      # A plain shallow clone: `actions/checkout` asks for protocol v2, which
+      # this SHA-256 server answers with "mismatched algorithms".
+      - name: Check out
+        run: git clone --depth=1 --branch "${{ github.ref_name }}" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" .
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
@@ -52,27 +51,27 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           [ -n "$version" ] || version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
           staging="rotrix-$version-${{ matrix.platform }}"
+          bin="target/${{ matrix.target }}/release"
           mkdir -p "$staging"
           cp README.md LICENSE THIRD_PARTY_NOTICES.md "$staging/"
           if [ "${{ matrix.platform }}" = "windows-x86_64" ]; then
-            bin="target/${{ matrix.target }}/release"
             cp "$bin/rotrixd.exe" "$bin/rotrix.exe" "$bin/rotrix-desktop.exe" "$staging/"
             cp target/flavours/rotrix-desktop.exe "$staging/rotrix-desktop-webview.exe"
             loader="$(find target/${{ matrix.target }}/release/build -path '*x64/WebView2Loader.dll' | head -1)"
             cp "$loader" "$staging/"
-            zip -r "$staging.zip" "$staging"
-            echo "asset=$staging.zip" >> "$GITHUB_ENV"
+            archive="$staging.zip"
+            zip -qr "$archive" "$staging"
           else
-            bin="target/${{ matrix.target }}/release"
             cp "$bin/rotrixd" "$bin/rotrix" "$bin/rotrix-desktop" "$staging/"
             cp target/flavours/rotrix-desktop "$staging/rotrix-desktop-webview"
-            tar -czf "$staging.tar.gz" "$staging"
-            echo "asset=$staging.tar.gz" >> "$GITHUB_ENV"
+            archive="$staging.tar.gz"
+            tar -czf "$archive" "$staging"
           fi
-          sha256sum "$staging".* > "$staging.sha256"
+          sha256sum "$archive" > "$archive.sha256"
+          echo "asset=$archive" >> "$GITHUB_ENV"
       - uses: softprops/action-gh-release@v2
         with:
           files: |
             ${{ env.asset }}
             ${{ env.asset }}.sha256
-          generate_release_notes: true
+          body_path: docs/release-notes.md
