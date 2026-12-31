@@ -4,13 +4,35 @@ on:
   push:
     branches: ["**"]
   pull_request:
+  workflow_dispatch:
 
+# This repository stores SHA-256 object ids. Runners whose git only speaks
+# SHA-1 cannot clone it at all ("mismatched algorithms"), so the first job
+# probes the remote and the rest skip with a warning instead of failing.
 jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    outputs:
+      readable: ${{ steps.remote.outputs.readable }}
+    steps:
+      - id: remote
+        run: |
+          set +e
+          git ls-remote --heads "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" >/tmp/refs 2>/tmp/err
+          status=$?
+          cat /tmp/err
+          if [ "$status" -eq 0 ]; then
+            echo "readable=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "readable=false" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Repository not readable by the runner::git could not list refs ($(tail -1 /tmp/err)). Jobs are skipped."
+          fi
+
   rust:
+    needs: probe
+    if: needs.probe.outputs.readable == 'true'
     runs-on: ubuntu-24.04
     steps:
-      # Checkout by ref, not SHA: this repository uses the SHA-256 object
-      # format, and the runner cannot fetch a 64-character commit id.
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.head_ref || github.ref_name }}
@@ -23,6 +45,8 @@ jobs:
       - run: cargo test --workspace
 
   parity:
+    needs: probe
+    if: needs.probe.outputs.readable == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -40,3 +64,14 @@ jobs:
       - run: npm i --no-audit --no-fund --prefix .parity-tools tsx zod
       - run: ln -sfn "$PWD/.parity-tools/node_modules" .motrix/node_modules
       - run: MOTRIX_DIR="$PWD/.motrix" TSX_BIN="$PWD/.parity-tools/node_modules/.bin/tsx" scripts/parity/run.sh
+
+  summary:
+    needs: [probe, rust, parity]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - run: |
+          echo "readable=${{ needs.probe.outputs.readable }} rust=${{ needs.rust.result }} parity=${{ needs.parity.result }}"
+          if [ "${{ needs.probe.outputs.readable }}" != "true" ]; then
+            echo "::warning title=CI skipped::The runner cannot clone this SHA-256 repository, so fmt, clippy, tests and the parity harness did not run here."
+          fi
