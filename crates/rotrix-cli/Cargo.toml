@@ -1,0 +1,19 @@
+[package]
+name = "rotrix-cli"
+description = "Command line client for a running Rotrix server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "rotrix"
+path = "src/main.rs"
+
+[dependencies]
+rotrix-core = { path = "../rotrix-core" }
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+reqwest.workspace = true
+clap.workspace = true

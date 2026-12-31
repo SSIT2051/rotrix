@@ -1,0 +1,29 @@
+[package]
+name = "rotrix-desktop"
+description = "Rotrix desktop shell: runs the local server and opens it in a native window or the default browser"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "rotrix-desktop"
+path = "src/main.rs"
+
+[features]
+default = []
+# Native window on Linux/Windows/macOS through the system webview.
+# Linux needs libwebkit2gtk-4.1-dev at build time.
+webview = ["dep:wry", "dep:tao"]
+
+[dependencies]
+rotrix-core = { path = "../rotrix-core" }
+rotrix-server = { path = "../rotrix-server" }
+axum.workspace = true
+tokio.workspace = true
+clap.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+webbrowser = "1"
+wry = { version = "0.58", optional = true, default-features = false }
+tao = { version = "0.38", optional = true }

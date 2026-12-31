@@ -1,0 +1,14 @@
+[package]
+name = "rotrix-ui"
+description = "Leptos server-rendered UI for Rotrix (Motrix look and feel)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+rotrix-core = { path = "../rotrix-core" }
+serde.workspace = true
+serde_json.workspace = true
+leptos.workspace = true
+chrono.workspace = true

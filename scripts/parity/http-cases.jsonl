@@ -1,0 +1,12 @@
+{"name":"health","method":"GET","path":"/healthz"}
+{"name":"version","method":"GET","path":"/api/version"}
+{"name":"downloads-page","method":"GET","path":"/downloads"}
+{"name":"settings-page","method":"GET","path":"/settings"}
+{"name":"app-css","method":"GET","path":"/assets/app.css"}
+{"name":"app-js","method":"GET","path":"/assets/app.js"}
+{"name":"stats","method":"POST","path":"/rpc/query/query:getStats","headers":{"content-type":"application/json"},"body":"{}"}
+{"name":"general-settings","method":"POST","path":"/rpc/query/query:getGeneralSettings","headers":{"content-type":"application/json"},"body":"{}"}
+{"name":"speed-limit","method":"POST","path":"/rpc/query/query:getSpeedLimitSettings","headers":{"content-type":"application/json"},"body":"{}"}
+{"name":"list-tasks","method":"POST","path":"/rpc/query/query:listTasks","headers":{"content-type":"application/json"},"body":"{\"args\":[{}]}"}
+{"name":"unknown-channel","method":"POST","path":"/rpc/query/query:notARealQuery","headers":{"content-type":"application/json"},"body":"{}"}
+{"name":"missing-page","method":"GET","path":"/no-such-page"}

@@ -1,0 +1,98 @@
+# Rotrix
+
+A from-scratch Rust rewrite of [Motrix](https://github.com/agalwood/Motrix) — the
+Electron download manager. Same product surface, same protocol, no Electron and
+no aria2 requirement for the default path.
+
+The original is TypeScript: 1,135 source files, ~240k lines, 1,148 test files.
+This repository ports it in Rust, one surface at a time, and checks each
+surface against the original's own code rather than against a description of it.
+
+## What runs today
+
+| Layer | Crate | Content |
+| --- | --- | --- |
+| Engine | `rotrix-core` | Native HTTP/HTTPS downloader: HEAD/GET probes, ranged segmented transfers, resume from `.aria2` partials, pause/resume, retry with backoff, speed caps, scheduler, task persistence (`tasks.json`), notifications |
+| Download engine protocol | `rotrix-core` | Full Motrix channel catalogue (134 commands, 77 queries, 85 events) plus an aria2 JSON-RPC adapter for `engine.backend = "aria2"` |
+| Settings | `rotrix-core` | Motrix's settings shape, camelCase JSON, defaults, validation and repair, `settings.json` in the data directory |
+| Formatting | `rotrix-core` | `formatBytes`, `formatSpeed`, `formatSpeedLimit`, share ratio, byte-unit systems |
+| Speed limits | `rotrix-core` | `computeEffectiveLimits` and `withinWindow` including the schedule, video-app and adaptive paths |
+| i18n | `rotrix-core` | All 27 Motrix locales, dotted lookup with `en-US` fallback, RTL locales switch direction |
+| UI | `rotrix-ui` | Leptos SSR: dashboard, downloads, trackers, plugins, notifications, settings, task dialog, Motrix palette |
+| Server | `rotrix-server` | axum: pages, assets, `/rpc/*` commands and queries, `/rpc/events` websocket, bearer-token guard, health and version |
+| CLI | `rotrix-cli` | `rotrix add/list/pause/resume/rm/stats/settings/notifications/format/health/status` |
+| Desktop | `rotrix-desktop` | Starts the embedded server and opens it; optional native webview window (`--features webview`) |
+| Parity | `rotrix-parity` | The Rust side of the Motrix-vs-Rotrix contract harness |
+
+## Run it
+
+```bash
+cargo run -p rotrix-server -- --host 127.0.0.1 --port 29100   # rotrixd
+cargo run -p rotrix-desktop                                    # app shell (browser)
+cargo run -p rotrix-cli -- add https://example.com/ubuntu.iso --dir ~/Downloads
+```
+
+Data lives in `ROTRIX_HOME` (default: the platform data directory), holding
+`settings.json`, `tasks.json` and `notifications.json`.
+
+### Builds per platform
+
+| Target | Command | Notes |
+| --- | --- | --- |
+| Linux | `cargo build --release -p rotrix-desktop` | Browser window by default; `--features webview` needs `libwebkit2gtk-4.1-dev` and `libgtk-3-dev` |
+| Windows | `cargo build --release -p rotrix-desktop` | `--features webview` uses WebView2 (verified to compile for `x86_64-pc-windows-msvc`) |
+| macOS | `cargo build --release -p rotrix-desktop` | `--features webview` uses WKWebView |
+| Server only | `cargo build --release -p rotrix-server` | No GUI dependencies, runs headless |
+
+## Verify it
+
+```bash
+cargo test --workspace          # 54 tests
+cargo clippy --workspace --all-targets
+scripts/parity/run.sh           # contract parity against a Motrix checkout
+scripts/gate.sh                 # everything, plus the recorded HTTP replay
+```
+
+`scripts/parity/run.sh` imports Motrix's own TypeScript
+(`format-bytes.ts`, `effective-limits.ts`, the protocol catalogues and the
+locale files) through `tsx` and diffs every answer against `rotrix-parity`:
+
+```
+format:      132 cases, ok
+speed:       132 cases, ok
+speedLimit:  132 cases, ok
+window:      768 cases, ok
+limits:    1,944 cases, ok
+catalog.commands: 134 entries, ok
+catalog.queries:    77 entries, ok
+catalog.events:     85 entries, ok
+catalog.locales:    27 entries, ok
+catalog.enUSKeys: 2,633 entries, ok
+parity: ok
+```
+
+The HTTP contract is recorded with `rust-anything` (`rust/app-cases/`) and
+replayed against `rotrixd`:
+
+```bash
+rust-anything app replay . --build "env ROTRIX_HOME=/tmp/rotrix-replay ./target/debug/rotrixd --host 127.0.0.1 --port {port}"
+# 133/133 cases passed
+rust-anything app drift . --build "…"   # No drift.
+```
+
+## Where the port stands
+
+Motrix is 98 units by `rust-anything analyze`. The product surfaces above are
+ported and verified. The rest of the tree — plugin host and permissions, NAS and
+operator administration, tracker subscriptions, media/yt-dlp grabbing, GeoIP,
+auto-update, tray and native menus, the Electron renderer's Vue components — is
+either scaffolded (channels answer `501 notPorted` with Motrix's own channel
+name) or not started. See [docs/parity.md](docs/parity.md) for the exact list and
+[docs/architecture.md](docs/architecture.md) for how the crates map onto Motrix's
+processes.
+
+## Licence
+
+AGPL-3.0-or-later, as the repository already was. Motrix is MIT; the locale
+files, palette values and channel names come from it and are credited in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

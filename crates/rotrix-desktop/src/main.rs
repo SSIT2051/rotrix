@@ -1,0 +1,170 @@
+//! Rotrix desktop shell.
+//!
+//! Rotrix keeps Motrix's process layout: a long-lived controller that owns the
+//! download engine and serves the renderer. Here the controller is `rotrixd`'s
+//! router running in-process, and the renderer is either the system browser
+//! (default) or a native webview window (`--features webview`).
+
+use clap::Parser;
+use rotrix_core::Rotrix;
+use std::net::{IpAddr, SocketAddr};
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+#[derive(Debug, Parser)]
+#[command(
+    name = "rotrix",
+    version,
+    about = "Rotrix desktop launcher (Motrix, in Rust)"
+)]
+struct Args {
+    /// Loopback address for the embedded server.
+    #[arg(long, default_value = "127.0.0.1")]
+    host: IpAddr,
+
+    /// Port for the embedded server. 0 picks a free port.
+    #[arg(long, default_value_t = 0)]
+    port: u16,
+
+    /// Data directory (settings.json lives here).
+    #[arg(long, env = "ROTRIX_HOME")]
+    data_dir: Option<PathBuf>,
+
+    /// Require this bearer token on /rpc/*.
+    #[arg(long, env = "ROTRIX_TOKEN")]
+    token: Option<String>,
+
+    /// Start the server but do not open a window or browser.
+    #[arg(long)]
+    headless: bool,
+}
+
+fn main() {
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("rotrix=info")),
+        )
+        .with_target(false)
+        .init();
+
+    let args = Args::parse();
+    let url = match start_server(&args) {
+        Ok(url) => url,
+        Err(error) => {
+            eprintln!("rotrix: could not start the local server: {error}");
+            std::process::exit(1);
+        }
+    };
+    println!("Rotrix is running at {url}");
+
+    #[cfg(all(feature = "webview", not(test)))]
+    {
+        if !args.headless {
+            run_webview(&url);
+        }
+        park();
+    }
+
+    #[cfg(any(not(feature = "webview"), test))]
+    {
+        if !args.headless {
+            if let Err(error) = webbrowser::open(&url) {
+                eprintln!("rotrix: could not open a browser ({error}); open {url} manually");
+            }
+        }
+        park();
+    }
+}
+
+/// Boot the engine + HTTP server on a background thread and return its URL.
+fn start_server(args: &Args) -> Result<String, Box<dyn std::error::Error>> {
+    let listener = std::net::TcpListener::bind(SocketAddr::new(args.host, args.port))?;
+    listener.set_nonblocking(true)?;
+    let addr = listener.local_addr()?;
+    let rotrix = Arc::new(Rotrix::boot(args.data_dir.clone())?);
+    rotrix.manager.start_background();
+    let router = rotrix_server::app::router(rotrix, args.token.clone());
+    std::thread::spawn(move || {
+        let runtime = match tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()
+        {
+            Ok(runtime) => runtime,
+            Err(error) => {
+                tracing::error!(%error, "could not build the tokio runtime");
+                return;
+            }
+        };
+        runtime.block_on(async move {
+            let listener = match tokio::net::TcpListener::from_std(listener) {
+                Ok(listener) => listener,
+                Err(error) => {
+                    tracing::error!(%error, "could not adopt the listener");
+                    return;
+                }
+            };
+            if let Err(error) = axum::serve(listener, router).await {
+                tracing::error!(%error, "server stopped");
+            }
+        });
+    });
+    Ok(format!("http://{addr}"))
+}
+
+fn park() -> ! {
+    loop {
+        std::thread::sleep(Duration::from_secs(3600));
+    }
+}
+
+#[cfg(feature = "webview")]
+fn run_webview(url: &str) {
+    use tao::dpi::LogicalSize;
+    use tao::event_loop::{ControlFlow, EventLoop};
+    use tao::window::WindowBuilder;
+
+    let event_loop = EventLoop::new();
+    let window = match WindowBuilder::new()
+        .with_title("Rotrix")
+        .with_inner_size(LogicalSize::new(1160.0, 760.0))
+        .with_min_inner_size(LogicalSize::new(720.0, 480.0))
+        .build(&event_loop)
+    {
+        Ok(window) => window,
+        Err(error) => {
+            eprintln!("rotrix: could not create a window ({error}); open {url} manually");
+            park();
+        }
+    };
+    let builder = wry::WebViewBuilder::new().with_url(url);
+
+    #[cfg(target_os = "linux")]
+    let webview = {
+        use tao::platform::unix::WindowExtUnix;
+        use wry::WebViewBuilderExtUnix;
+        match window.default_vbox() {
+            Some(container) => builder.build_gtk(container),
+            None => {
+                eprintln!("rotrix: GTK container unavailable; open {url} manually");
+                park();
+            }
+        }
+    };
+    #[cfg(not(target_os = "linux"))]
+    let webview = builder.build(&window);
+
+    let webview = match webview {
+        Ok(webview) => webview,
+        Err(error) => {
+            eprintln!("rotrix: could not create the webview ({error}); open {url} manually");
+            park();
+        }
+    };
+
+    event_loop.run(move |_event, _target, control_flow| {
+        *control_flow = ControlFlow::Wait;
+        let _ = &webview;
+    });
+}
