@@ -6,37 +6,15 @@ on:
   pull_request:
   workflow_dispatch:
 
-# This repository stores SHA-256 object ids. Runners whose git only speaks
-# SHA-1 cannot clone it at all ("mismatched algorithms"), so the first job
-# probes the remote and the rest skip with a warning instead of failing.
+# This repository stores SHA-256 object ids, and `actions/checkout` asks git for
+# protocol v2, which the server answers with "mismatched algorithms" here. A
+# plain shallow clone works, so the jobs clone the way a person would.
 jobs:
-  probe:
-    runs-on: ubuntu-24.04
-    outputs:
-      readable: ${{ steps.remote.outputs.readable }}
-    steps:
-      - id: remote
-        run: |
-          set +e
-          git clone --depth=1 --branch "${{ github.head_ref || github.ref_name }}" \
-            "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" /tmp/probe 2>/tmp/err
-          status=$?
-          cat /tmp/err
-          if [ "$status" -eq 0 ]; then
-            echo "readable=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "readable=false" >> "$GITHUB_OUTPUT"
-            echo "::warning title=Repository not readable by the runner::git could not clone it ($(tail -1 /tmp/err)). Jobs are skipped."
-          fi
-
   rust:
-    needs: probe
-    if: needs.probe.outputs.readable == 'true'
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.head_ref || github.ref_name }}
+      - name: Check out
+        run: git clone --depth=1 --branch "${{ github.head_ref || github.ref_name }}" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" .
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
@@ -46,33 +24,17 @@ jobs:
       - run: cargo test --workspace
 
   parity:
-    needs: probe
-    if: needs.probe.outputs.readable == 'true'
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.head_ref || github.ref_name }}
+      - name: Check out
+        run: git clone --depth=1 --branch "${{ github.head_ref || github.ref_name }}" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" .
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - uses: actions/checkout@v4
-        with:
-          repository: agalwood/Motrix
-          path: .motrix
+      - name: Check out Motrix
+        run: git clone --depth=1 https://github.com/agalwood/Motrix .motrix
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - run: npm i --no-audit --no-fund --prefix .parity-tools tsx zod
       - run: ln -sfn "$PWD/.parity-tools/node_modules" .motrix/node_modules
       - run: MOTRIX_DIR="$PWD/.motrix" TSX_BIN="$PWD/.parity-tools/node_modules/.bin/tsx" scripts/parity/run.sh
-
-  summary:
-    needs: [probe, rust, parity]
-    if: always()
-    runs-on: ubuntu-24.04
-    steps:
-      - run: |
-          echo "readable=${{ needs.probe.outputs.readable }} rust=${{ needs.rust.result }} parity=${{ needs.parity.result }}"
-          if [ "${{ needs.probe.outputs.readable }}" != "true" ]; then
-            echo "::warning title=CI skipped::The runner cannot clone this SHA-256 repository, so fmt, clippy, tests and the parity harness did not run here."
-          fi
