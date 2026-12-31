@@ -18,14 +18,15 @@ jobs:
       - id: remote
         run: |
           set +e
-          git ls-remote --heads "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" >/tmp/refs 2>/tmp/err
+          git clone --depth=1 --branch "${{ github.head_ref || github.ref_name }}" \
+            "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" /tmp/probe 2>/tmp/err
           status=$?
           cat /tmp/err
           if [ "$status" -eq 0 ]; then
             echo "readable=true" >> "$GITHUB_OUTPUT"
           else
             echo "readable=false" >> "$GITHUB_OUTPUT"
-            echo "::warning title=Repository not readable by the runner::git could not list refs ($(tail -1 /tmp/err)). Jobs are skipped."
+            echo "::warning title=Repository not readable by the runner::git could not clone it ($(tail -1 /tmp/err)). Jobs are skipped."
           fi
 
   rust:
