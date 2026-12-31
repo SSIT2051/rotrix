@@ -412,15 +412,30 @@ impl TaskManager {
             let engine = self.bt_engine().await?;
             let uri = task.uris.first().cloned().unwrap_or_default();
             let only_files = selected_indexes(&task);
+            let trackers = crate::trackers::TrackerPlans::load(&self.data_dir).plan_for(&task.id);
             let outcome = if uri.starts_with("magnet:") || uri.starts_with("http") {
                 engine
-                    .add_url(&task.id, &uri, Some(&task.save_dir), only_files, false)
+                    .add_url_with_trackers(
+                        &task.id,
+                        &uri,
+                        Some(&task.save_dir),
+                        only_files,
+                        false,
+                        &trackers,
+                    )
                     .await
             } else {
                 match std::fs::read(&uri) {
                     Ok(bytes) => {
                         engine
-                            .add_bytes(&task.id, bytes, Some(&task.save_dir), only_files, false)
+                            .add_bytes_with_trackers(
+                                &task.id,
+                                bytes,
+                                Some(&task.save_dir),
+                                only_files,
+                                false,
+                                &trackers,
+                            )
                             .await
                     }
                     Err(error) => Err(error.to_string()),
@@ -508,9 +523,10 @@ impl TaskManager {
             self.events
                 .publish(events::TASK_UPDATED, serde_json::json!({ "task": task }));
             let engine = self.bt_engine().await?;
+            let trackers = crate::trackers::TrackerPlans::load(&self.data_dir).plan_for(&task.id);
             let mut updated = task.clone();
             match engine
-                .add_bytes(&task.id, bytes, Some(&save_dir), None, false)
+                .add_bytes_with_trackers(&task.id, bytes, Some(&save_dir), None, false, &trackers)
                 .await
             {
                 Ok(snapshot) => snapshot.apply(&mut updated),

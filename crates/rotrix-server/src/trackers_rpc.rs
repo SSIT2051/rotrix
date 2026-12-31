@@ -7,28 +7,17 @@
 //! when a task is (re)added.
 
 use crate::handlers::AppState;
-use rotrix_core::trackers::normalize_tracker;
+use rotrix_core::trackers::{normalize_tracker, TrackerPlans};
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
 
-fn plan_path(state: &AppState) -> std::path::PathBuf {
-    state.rotrix.data_dir.join("tracker-plans.json")
+fn load_plans(state: &AppState) -> TrackerPlans {
+    TrackerPlans::load(&state.rotrix.data_dir)
 }
 
-fn load_plans(state: &AppState) -> BTreeMap<String, Vec<String>> {
-    std::fs::read_to_string(plan_path(state))
-        .ok()
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_default()
-}
-
-fn save_plans(state: &AppState, plans: &BTreeMap<String, Vec<String>>) -> Result<(), String> {
-    std::fs::create_dir_all(&state.rotrix.data_dir).map_err(|error| error.to_string())?;
-    std::fs::write(
-        plan_path(state),
-        serde_json::to_vec_pretty(plans).map_err(|error| error.to_string())?,
-    )
-    .map_err(|error| error.to_string())
+fn save_plans(state: &AppState, plans: &TrackerPlans) -> Result<(), String> {
+    plans
+        .save(&state.rotrix.data_dir)
+        .map_err(|error| error.to_string())
 }
 
 fn clean(list: &[Value]) -> Vec<String> {
@@ -73,7 +62,7 @@ pub async fn handle_command(state: &AppState, channel: &str, args: &Value) -> Op
                 }));
             }
             let mut plans = load_plans(state);
-            plans.insert(id.clone(), trackers.clone());
+            plans.set_task(&id, trackers.clone());
             let stored = save_plans(state, &plans);
             Some(json!({
                 "applied": stored.is_ok(),
@@ -99,11 +88,7 @@ pub async fn handle_command(state: &AppState, channel: &str, args: &Value) -> Op
                 return Some(json!({ "ok": false, "error": "missing taskId" }));
             };
             let mut plans = load_plans(state);
-            if trackers.is_empty() {
-                plans.remove(&id);
-            } else {
-                plans.insert(id.clone(), trackers.clone());
-            }
+            plans.set_task(&id, trackers.clone());
             let stored = save_plans(state, &plans);
             Some(json!({
                 "ok": stored.is_ok(),
@@ -119,7 +104,8 @@ pub async fn handle_command(state: &AppState, channel: &str, args: &Value) -> Op
                 return Some(json!({ "synced": false, "error": "missing taskId" }));
             };
             let mut plans = load_plans(state);
-            plans.insert(id.clone(), cached.clone());
+            plans.default = cached.clone();
+            plans.set_task(&id, cached.clone());
             let stored = save_plans(state, &plans);
             Some(json!({
                 "synced": stored.is_ok(),
@@ -139,15 +125,15 @@ pub async fn handle_query(state: &AppState, channel: &str) -> Option<Value> {
             let plans = load_plans(state);
             let cached = state.trackers.lock().await.trackers.clone();
             Some(json!({
-                "default": cached,
-                "tasks": plans,
-                "taskCount": plans.len(),
+                "default": if plans.default.is_empty() { cached } else { plans.default.clone() },
+                "tasks": plans.tasks,
+                "taskCount": plans.tasks.len(),
             }))
         }
         "query:getTaskBtTracker" => {
             let plans = load_plans(state);
             let cached = state.trackers.lock().await.trackers.clone();
-            Some(json!({ "trackers": cached, "plans": plans }))
+            Some(json!({ "trackers": cached, "plans": plans.tasks, "default": plans.default }))
         }
         _ => None,
     }

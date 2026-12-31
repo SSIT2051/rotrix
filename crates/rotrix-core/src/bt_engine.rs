@@ -97,8 +97,22 @@ impl BtEngine {
         only_files: Option<Vec<usize>>,
         paused: bool,
     ) -> Result<BtSnapshot, String> {
+        self.add_bytes_with_trackers(task_id, bytes, save_dir, only_files, paused, &[])
+            .await
+    }
+
+    pub async fn add_bytes_with_trackers(
+        &self,
+        task_id: &str,
+        bytes: Vec<u8>,
+        save_dir: Option<&str>,
+        only_files: Option<Vec<usize>>,
+        paused: bool,
+        trackers: &[String],
+    ) -> Result<BtSnapshot, String> {
         let add = AddTorrent::from_bytes(bytes);
-        self.add(task_id, add, save_dir, only_files, paused).await
+        self.add(task_id, add, save_dir, only_files, paused, trackers)
+            .await
     }
 
     pub async fn add_url(
@@ -109,8 +123,22 @@ impl BtEngine {
         only_files: Option<Vec<usize>>,
         paused: bool,
     ) -> Result<BtSnapshot, String> {
+        self.add_url_with_trackers(task_id, url, save_dir, only_files, paused, &[])
+            .await
+    }
+
+    pub async fn add_url_with_trackers(
+        &self,
+        task_id: &str,
+        url: &str,
+        save_dir: Option<&str>,
+        only_files: Option<Vec<usize>>,
+        paused: bool,
+        trackers: &[String],
+    ) -> Result<BtSnapshot, String> {
         let add = AddTorrent::from_url(url);
-        self.add(task_id, add, save_dir, only_files, paused).await
+        self.add(task_id, add, save_dir, only_files, paused, trackers)
+            .await
     }
 
     async fn add(
@@ -120,11 +148,13 @@ impl BtEngine {
         save_dir: Option<&str>,
         only_files: Option<Vec<usize>>,
         paused: bool,
+        trackers: &[String],
     ) -> Result<BtSnapshot, String> {
         let options = AddTorrentOptions {
             output_folder: save_dir.map(str::to_string),
             only_files,
             paused,
+            trackers: (!trackers.is_empty()).then(|| trackers.to_vec()),
             // Motrix resumes its own downloads, so an existing payload in the
             // target folder is expected rather than a conflict.
             overwrite: true,
@@ -360,6 +390,39 @@ mod tests {
             BtState::Error.as_task_status(),
             crate::model::TaskStatus::Error
         );
+    }
+
+    #[tokio::test]
+    async fn a_planned_tracker_list_still_adds_the_torrent() {
+        let dir = std::env::temp_dir().join(format!("rotrix-bt-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let payload = dir.join("payload.bin");
+        std::fs::write(&payload, vec![7u8; 20_000]).unwrap();
+        let created = crate::torrent::create_torrent(
+            &payload,
+            &crate::torrent::CreateTorrentOptions::default(),
+        )
+        .unwrap();
+        let engine = BtEngine::start(&dir.join("state")).await.unwrap();
+        let trackers = vec![
+            "udp://tracker.example:1337/announce".to_string(),
+            "https://tracker.example/announce".to_string(),
+        ];
+        let snapshot = engine
+            .add_bytes_with_trackers(
+                "task-1",
+                created.bytes.clone(),
+                Some(&dir.to_string_lossy()),
+                None,
+                true,
+                &trackers,
+            )
+            .await
+            .unwrap();
+        assert_eq!(snapshot.name, "payload.bin");
+        assert!(!snapshot.info_hash.is_empty());
+        engine.stop().await;
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[tokio::test]

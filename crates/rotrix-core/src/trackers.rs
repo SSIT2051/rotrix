@@ -169,3 +169,80 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 }
+
+/// Per-task tracker plans, the port of Motrix's `bt-tracker` option: the
+/// renderer can push a list onto one task, and the synced source list is the
+/// fallback for tasks without their own plan.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrackerPlans {
+    #[serde(default)]
+    pub default: Vec<String>,
+    #[serde(default)]
+    pub tasks: std::collections::BTreeMap<String, Vec<String>>,
+}
+
+impl TrackerPlans {
+    pub fn path(data_dir: &std::path::Path) -> std::path::PathBuf {
+        data_dir.join("tracker-plans.json")
+    }
+
+    pub fn load(data_dir: &std::path::Path) -> Self {
+        std::fs::read_to_string(Self::path(data_dir))
+            .ok()
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .unwrap_or_default()
+    }
+
+    pub fn save(&self, data_dir: &std::path::Path) -> std::io::Result<()> {
+        std::fs::create_dir_all(data_dir)?;
+        std::fs::write(
+            Self::path(data_dir),
+            serde_json::to_vec_pretty(self).map_err(std::io::Error::other)?,
+        )
+    }
+
+    /// Task plan when one was set, otherwise the synced default list.
+    pub fn plan_for(&self, task_id: &str) -> Vec<String> {
+        self.tasks
+            .get(task_id)
+            .cloned()
+            .unwrap_or_else(|| self.default.clone())
+    }
+
+    pub fn set_task(&mut self, task_id: &str, trackers: Vec<String>) {
+        if trackers.is_empty() {
+            self.tasks.remove(task_id);
+        } else {
+            self.tasks.insert(task_id.to_string(), trackers);
+        }
+    }
+}
+
+#[cfg(test)]
+mod plan_tests {
+    use super::*;
+
+    #[test]
+    fn plans_roundtrip_and_fall_back_to_the_default_list() {
+        let dir = std::env::temp_dir().join(format!("rotrix-plans-{}", std::process::id()));
+        let mut plans = TrackerPlans {
+            default: vec!["udp://tracker.example:80/announce".into()],
+            ..Default::default()
+        };
+        plans.set_task("a", vec!["https://tracker.example/announce".into()]);
+        plans.save(&dir).unwrap();
+        let loaded = TrackerPlans::load(&dir);
+        assert_eq!(loaded.plan_for("a").len(), 1);
+        assert_eq!(loaded.plan_for("b"), plans.default);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_empty_plan_removes_the_task_entry() {
+        let mut plans = TrackerPlans::default();
+        plans.set_task("a", vec!["udp://t:1/announce".into()]);
+        plans.set_task("a", Vec::new());
+        assert!(plans.tasks.is_empty());
+    }
+}
