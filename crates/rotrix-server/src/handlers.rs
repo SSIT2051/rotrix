@@ -108,18 +108,37 @@ pub struct AppState {
     pub window: Arc<dyn rotrix_core::window::WindowController>,
     pub update: tokio::sync::Mutex<rotrix_core::update::UpdateState>,
     pub trackers: tokio::sync::Mutex<rotrix_core::trackers::TrackerCache>,
+    pub renderer: tokio::sync::Mutex<crate::renderer_rpc::RendererRuntime>,
+    pub plugins: std::sync::Mutex<rotrix_core::plugins::PluginHost>,
+    pub legacy: std::sync::Mutex<crate::legacy_rpc::LegacyRuntime>,
+    pub creator: std::sync::Mutex<crate::torrents_rpc::CreatorState>,
+    pub nat: tokio::sync::Mutex<crate::nat_rpc::NatRuntime>,
+    pub nas: crate::nas_rpc::NasRuntime,
+    pub platform: tokio::sync::Mutex<crate::platform_rpc::PlatformRuntime>,
 }
 
 impl AppState {
     pub fn new(rotrix: Arc<Rotrix>, token: Option<String>) -> Self {
         let trackers =
             rotrix_core::trackers::TrackerCache::load(&rotrix.data_dir.join("trackers.json"));
+        let renderer = crate::renderer_rpc::RendererRuntime::new(&rotrix.data_dir, true);
         Self {
             window: Arc::new(rotrix_core::window::HeadlessWindow),
             update: tokio::sync::Mutex::new(rotrix_core::update::UpdateState::idle(
                 Rotrix::version(),
             )),
             trackers: tokio::sync::Mutex::new(trackers),
+            renderer: tokio::sync::Mutex::new(renderer),
+            plugins: std::sync::Mutex::new(rotrix_core::plugins::PluginHost::load(
+                &rotrix.data_dir,
+            )),
+            legacy: std::sync::Mutex::new(crate::legacy_rpc::LegacyRuntime::new(&rotrix.data_dir)),
+            creator: std::sync::Mutex::new(crate::torrents_rpc::CreatorState::new()),
+            nat: tokio::sync::Mutex::new(crate::nat_rpc::NatRuntime::new(
+                rotrix_core::settings::DEFAULT_LISTEN_PORT,
+            )),
+            nas: crate::nas_rpc::NasRuntime::new(&rotrix.data_dir),
+            platform: tokio::sync::Mutex::new(crate::platform_rpc::PlatformRuntime::new()),
             rotrix,
             token,
         }
@@ -509,10 +528,31 @@ pub async fn handle_command(state: &AppState, channel: &str, args: Value) -> Api
             Ok(json!(state.window.resize(width, height)))
         }
         other => {
-            if protocol::is_known_command(other) {
-                Err(ApiError::not_ported(other))
-            } else {
-                Err(ApiError::unknown_channel(other))
+            if let Some(result) = crate::plugins_rpc::handle_command(state, other, &args).await {
+                return result;
+            }
+            if let Some(result) = crate::legacy_rpc::handle_command(state, other, &args).await {
+                return result;
+            }
+            if let Some(result) = crate::torrents_rpc::handle_command(state, other, &args).await {
+                return result;
+            }
+            if let Some(result) = crate::nat_rpc::handle_command(state, other, &args).await {
+                return Ok(result);
+            }
+            if let Some(result) = crate::trackers_rpc::handle_command(state, other, &args).await {
+                return Ok(result);
+            }
+            if let Some(result) = crate::nas_rpc::handle_command(state, other, &args).await {
+                return Ok(result);
+            }
+            if let Some(result) = crate::platform_rpc::handle_command(state, other, &args).await {
+                return Ok(result);
+            }
+            match crate::renderer_rpc::handle_command(state, other, &args).await {
+                Some(result) => result,
+                None if protocol::is_known_command(other) => Err(ApiError::not_ported(other)),
+                None => Err(ApiError::unknown_channel(other)),
             }
         }
     }
@@ -871,10 +911,28 @@ pub async fn handle_query(state: &AppState, channel: &str, args: Value) -> ApiRe
             }))
         }
         other => {
-            if protocol::is_known_query(other) {
-                Err(ApiError::not_ported(other))
-            } else {
-                Err(ApiError::unknown_channel(other))
+            if let Some(result) = crate::plugins_rpc::handle_query(state, other, &args).await {
+                return result;
+            }
+            if let Some(result) = crate::legacy_rpc::handle_query(state, other, &args).await {
+                return result;
+            }
+            if let Some(result) = crate::nat_rpc::handle_query(state, other).await {
+                return Ok(result);
+            }
+            if let Some(result) = crate::trackers_rpc::handle_query(state, other).await {
+                return Ok(result);
+            }
+            if let Some(result) = crate::nas_rpc::handle_query(state, other).await {
+                return Ok(result);
+            }
+            if let Some(result) = crate::platform_rpc::handle_query(state, other).await {
+                return Ok(result);
+            }
+            match crate::renderer_rpc::handle_query(state, other, &args).await {
+                Some(result) => result,
+                None if protocol::is_known_query(other) => Err(ApiError::not_ported(other)),
+                None => Err(ApiError::unknown_channel(other)),
             }
         }
     }
@@ -974,6 +1032,19 @@ fn completion_shutdown_state(settings: &Settings) -> Value {
     })
 }
 
+/// Boxed command entry point: renderer submissions dispatch a nested channel,
+/// so the async recursion needs an explicit heap boundary.
+pub fn dispatch_boxed<'a>(
+    state: &'a AppState,
+    channel: &'a str,
+    args: Value,
+) -> std::pin::Pin<Box<dyn std::future::Future<Output = ApiResult> + Send + 'a>> {
+    Box::pin(async move {
+        let channel = channel.to_string();
+        handle_command(state, &channel, args).await
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1021,13 +1092,15 @@ mod tests {
                 .status,
             StatusCode::NOT_FOUND
         );
-        assert_eq!(
-            handle_command(&state, cmd::INSTALL_FFMPEG, json!([]))
-                .await
-                .unwrap_err()
-                .status,
-            StatusCode::NOT_IMPLEMENTED
-        );
+        let ffmpeg = handle_command(
+            &state,
+            cmd::INSTALL_FFMPEG,
+            json!({ "url": "http://127.0.0.1:1/ffmpeg" }),
+        )
+        .await
+        .expect("installFfmpeg is handled");
+        assert_eq!(ffmpeg["tool"], "ffmpeg");
+        assert_eq!(ffmpeg["ok"], false);
     }
 
     #[tokio::test]

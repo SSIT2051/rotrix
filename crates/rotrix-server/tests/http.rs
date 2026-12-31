@@ -116,9 +116,15 @@ async fn rpc_download_roundtrip_and_unknown_channel() {
     assert_eq!(status, 404);
     assert_eq!(unknown["error"]["code"], "unknownChannel");
 
-    let (status, not_ported) = post(&server, "/rpc/command/command:installFfmpeg", json!({})).await;
-    assert_eq!(status, 501);
-    assert_eq!(not_ported["error"]["code"], "notPorted");
+    let (status, install) = post(
+        &server,
+        "/rpc/command/command:installFfmpeg",
+        json!({ "args": [{ "url": "http://127.0.0.1:1/ffmpeg" }] }),
+    )
+    .await;
+    assert_eq!(status, 200);
+    assert_eq!(install["tool"], "ffmpeg");
+    assert_eq!(install["ok"], false);
 
     let (status, removed) = post(
         &server,
