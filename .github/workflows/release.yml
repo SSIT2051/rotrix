@@ -25,27 +25,43 @@ jobs:
         with:
           targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
-      - run: sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64
-        if: matrix.target == 'x86_64-pc-windows-gnu'
-      - run: cargo build --release --target ${{ matrix.target }} -p rotrix-server -p rotrix-cli -p rotrix-desktop
+      - name: Build dependencies
+        run: |
+          sudo apt-get update
+          if [ "${{ matrix.target }}" = "x86_64-pc-windows-gnu" ]; then
+            sudo apt-get install -y gcc-mingw-w64-x86-64
+          else
+            sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev
+          fi
+      # Both desktop flavours share the binary name, so the webview build is
+      # copied aside before the plain one is rebuilt.
+      - name: Build webview shell
+        run: |
+          cargo build --release --target ${{ matrix.target }} -p rotrix-desktop --features webview
+          mkdir -p target/flavours
+          cp "target/${{ matrix.target }}/release/rotrix-desktop"* target/flavours/
+      - name: Build
+        run: cargo build --release --target ${{ matrix.target }} -p rotrix-server -p rotrix-cli -p rotrix-desktop
       - name: Package
         run: |
           set -eu
           version="${GITHUB_REF_NAME#v}"
+          [ -n "$version" ] || version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
           staging="rotrix-$version-${{ matrix.platform }}"
           mkdir -p "$staging"
+          cp README.md LICENSE THIRD_PARTY_NOTICES.md "$staging/"
           if [ "${{ matrix.platform }}" = "windows-x86_64" ]; then
-            cp "target/${{ matrix.target }}/release/rotrixd.exe" "$staging/"
-            cp "target/${{ matrix.target }}/release/rotrix.exe" "$staging/"
-            cp "target/${{ matrix.target }}/release/rotrix-desktop.exe" "$staging/"
-            cp README.md LICENSE THIRD_PARTY_NOTICES.md "$staging/"
+            bin="target/${{ matrix.target }}/release"
+            cp "$bin/rotrixd.exe" "$bin/rotrix.exe" "$bin/rotrix-desktop.exe" "$staging/"
+            cp target/flavours/rotrix-desktop.exe "$staging/rotrix-desktop-webview.exe"
+            loader="$(find target/${{ matrix.target }}/release/build -path '*x64/WebView2Loader.dll' | head -1)"
+            cp "$loader" "$staging/"
             zip -r "$staging.zip" "$staging"
             echo "asset=$staging.zip" >> "$GITHUB_ENV"
           else
-            cp "target/${{ matrix.target }}/release/rotrixd" "$staging/"
-            cp "target/${{ matrix.target }}/release/rotrix" "$staging/"
-            cp "target/${{ matrix.target }}/release/rotrix-desktop" "$staging/"
-            cp README.md LICENSE THIRD_PARTY_NOTICES.md "$staging/"
+            bin="target/${{ matrix.target }}/release"
+            cp "$bin/rotrixd" "$bin/rotrix" "$bin/rotrix-desktop" "$staging/"
+            cp target/flavours/rotrix-desktop "$staging/rotrix-desktop-webview"
             tar -czf "$staging.tar.gz" "$staging"
             echo "asset=$staging.tar.gz" >> "$GITHUB_ENV"
           fi

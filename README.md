@@ -33,9 +33,12 @@ Releases carry Linux and Windows binaries:
 
 | File | Contents |
 | --- | --- |
-| `rotrix-<version>-linux-x86_64.tar.gz` | `rotrixd`, `rotrix`, `rotrix-desktop`, licence and notices |
-| `rotrix-<version>-windows-x86_64.zip` | the same three as `.exe` |
+| `rotrix-<version>-linux-x86_64.tar.gz` | `rotrixd`, `rotrix`, `rotrix-desktop`, `rotrix-desktop-webview`, licence and notices |
+| `rotrix-<version>-windows-x86_64.zip` | the same as `.exe`, plus `WebView2Loader.dll` for the native window |
 | `SHA256SUMS.txt` | checksums for both |
+
+`rotrix-desktop` opens the UI in your browser; `rotrix-desktop-webview` opens it
+in a native window (WebKitGTK on Linux, WebView2 on Windows).
 
 The screenshot above is the app in a native WebKitGTK window, not a mockup.
 
@@ -44,7 +47,8 @@ tar -xzf rotrix-0.1.0-linux-x86_64.tar.gz
 cd rotrix-0.1.0-linux-x86_64
 ./rotrixd --host 127.0.0.1 --port 29100          # server + UI
 ./rotrix --url http://127.0.0.1:29100 add https://example.com/file.iso
-./rotrix-desktop                                  # app shell
+./rotrix-desktop                                  # app shell in a browser
+./rotrix-desktop-webview                          # app shell in a native window
 ```
 
 ## Run it
