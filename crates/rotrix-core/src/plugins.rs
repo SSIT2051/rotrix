@@ -94,6 +94,9 @@ pub struct PluginManifest {
     pub main: Option<String>,
     #[serde(default)]
     pub permissions: Vec<String>,
+    /// Host patterns the plugin's `http` capability is confined to.
+    #[serde(default, rename = "hostPermissions")]
+    pub host_permissions: Vec<String>,
     #[serde(default, rename = "activationEvents")]
     pub activation_events: Vec<String>,
     #[serde(default)]

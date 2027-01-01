@@ -21,6 +21,7 @@ pub mod dirs;
 pub mod events;
 pub mod format;
 pub mod graphics_recovery;
+pub mod http;
 pub mod i18n;
 pub mod legacy_import;
 pub mod model;

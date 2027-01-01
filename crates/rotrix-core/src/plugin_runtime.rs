@@ -43,6 +43,8 @@ pub struct PluginRuntime {
     language: String,
     /// Desktop notifications, when the runtime has them.
     notify: Arc<NotifyHost>,
+    /// The app's proxy route, which plugin HTTP requests are pinned to.
+    managed_proxy: Option<String>,
 }
 
 impl PluginRuntime {
@@ -53,6 +55,7 @@ impl PluginRuntime {
             limits,
             language: "en-US".to_string(),
             notify: Arc::new(NotifyHost::unavailable()),
+            managed_proxy: None,
         }
     }
 
@@ -65,6 +68,12 @@ impl PluginRuntime {
     /// an available `NotifyHost` here.
     pub fn with_notify(mut self, notify: Arc<NotifyHost>) -> Self {
         self.notify = notify;
+        self
+    }
+
+    /// The app-level proxy plugins go through; a plugin can never pick one.
+    pub fn with_managed_proxy(mut self, proxy: Option<String>) -> Self {
+        self.managed_proxy = proxy.filter(|proxy| !proxy.trim().is_empty());
         self
     }
 
@@ -130,6 +139,11 @@ impl PluginRuntime {
             ),
             i18n: I18nHost::new(&self.language, current, fallback),
             notify: self.notify.clone(),
+            http: crate::http::HttpHost::new(
+                Some(crate::http::CookieJar::load(&plugin_dir, id)),
+                manifest.host_permissions.clone(),
+                self.managed_proxy.clone(),
+            ),
         };
         let host = PluginHost::start_with(launch)?;
         if let Ok(mut lanes) = self.lanes.lock() {

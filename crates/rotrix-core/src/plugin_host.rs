@@ -251,6 +251,8 @@ pub struct PluginLaunch {
     pub config: ConfigHost,
     pub i18n: I18nHost,
     pub notify: Arc<NotifyHost>,
+    /// Outbound HTTP, confined to the manifest's host permissions.
+    pub http: crate::http::HttpHost,
 }
 
 impl PluginLaunch {
@@ -273,6 +275,7 @@ impl PluginLaunch {
             config: ConfigHost::new(Default::default(), Default::default(), Vec::new()),
             i18n: I18nHost::new("en-US", Default::default(), Default::default()),
             notify: Arc::new(NotifyHost::unavailable()),
+            http: crate::http::HttpHost::default(),
         }
     }
 }
@@ -473,6 +476,7 @@ struct LaneState {
     config: ConfigHost,
     i18n: I18nHost,
     notify: Arc<NotifyHost>,
+    http: crate::http::HttpHost,
     /// The file scope for the hook that is running, when the payload names one.
     task: Option<crate::plugin_capabilities::FsTaskHost>,
     logs: Vec<PluginLogLine>,
@@ -551,6 +555,7 @@ fn run_lane(
         config: launch.config,
         i18n: launch.i18n,
         notify: launch.notify,
+        http: launch.http,
         task: None,
         logs: Vec::new(),
         hook_metadata: Map::new(),
@@ -1087,6 +1092,37 @@ fn capability_call(
                 }),
             }
         }
+        ("http", "request") => {
+            let request = crate::http::request_from_json(&args).map_err(capability_error)?;
+            let response_type = request
+                .response_type
+                .unwrap_or(crate::http::ResponseType::Text);
+            let response = state.http.request(&request).map_err(capability_error)?;
+            Ok(crate::http::response_to_json(&response, response_type))
+        }
+        ("http", "get") => {
+            let url = text("url");
+            let opts = args.get("opts").and_then(Value::as_object);
+            let shaped = crate::http::shorthand("GET", url, None, opts);
+            let request = crate::http::request_from_json(&shaped).map_err(capability_error)?;
+            let response = state.http.request(&request).map_err(capability_error)?;
+            Ok(crate::http::response_to_json(
+                &response,
+                crate::http::ResponseType::Text,
+            ))
+        }
+        ("http", "post") => {
+            let url = text("url");
+            let opts = args.get("opts").and_then(Value::as_object);
+            let body = args.get("body").cloned();
+            let shaped = crate::http::shorthand("POST", url, body, opts);
+            let request = crate::http::request_from_json(&shaped).map_err(capability_error)?;
+            let response = state.http.request(&request).map_err(capability_error)?;
+            Ok(crate::http::response_to_json(
+                &response,
+                crate::http::ResponseType::Text,
+            ))
+        }
         ("config", "get") => Ok(state.config.get(key).map_err(capability_error)?),
         ("config", "getRaw") => Ok(state.config.get_raw(key)),
         ("config", "getAll") => Ok(Value::Object(
@@ -1331,6 +1367,34 @@ fn prelude() -> &'static str {
     rename: function (filename) { return call('fs.task', 'rename', { filename: String(filename) }); }
   };
 
+  function requestBody(body) {
+    if (!body) return null;
+    if (body.type === 'bytes') return { type: 'bytes', data: fromBytes(body.data) };
+    return body;
+  }
+  function responseBody(response) {
+    if (response && response.body && typeof response.body === 'object'
+        && typeof response.body.base64 === 'string') {
+      response.body = decodeBase64(response.body.base64);
+    }
+    return response;
+  }
+  const httpApi = {
+    request: function (opts) {
+      const options = Object.assign({}, opts || {});
+      if (options.body) options.body = requestBody(options.body);
+      return responseBody(call('http', 'request', options));
+    },
+    get: function (url, opts) {
+      return responseBody(call('http', 'get', { url: String(url), opts: opts || null }));
+    },
+    post: function (url, body, opts) {
+      return responseBody(call('http', 'post', {
+        url: String(url), body: requestBody(body), opts: opts || null
+      }));
+    }
+  };
+
   const api = {
     hooks: {
       beforeCreate: function (fn) { hooks.beforeCreate = fn; },
@@ -1390,6 +1454,7 @@ fn prelude() -> &'static str {
       }
     },
     fs: { storage: fsStorage, task: fsTask },
+    http: httpApi,
     config: {
       get: function (key) { return call('config', 'get', { key: String(key) }); },
       getRaw: function (key) { return call('config', 'getRaw', { key: String(key) }); },
@@ -1873,6 +1938,91 @@ hooks.beforeCreate(async (ctx) => {
         assert_eq!(outcome.patch.get("second"), Some(&json!("7")));
         assert_eq!(outcome.patch.get("end"), Some(&Value::Null));
         assert!(home.path().join("renamed.bin").is_file());
+    }
+
+    #[test]
+    fn http_requests_reach_the_allowed_host_from_the_guest() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            use std::io::{BufRead, BufReader, Write};
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { return };
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut line = String::new();
+                let _ = reader.read_line(&mut line);
+                loop {
+                    let mut header = String::new();
+                    if reader.read_line(&mut header).unwrap_or(0) == 0 || header == "\r\n" {
+                        break;
+                    }
+                }
+                let _ = stream.write_all(
+                    b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 11\r\n\r\n{\"ok\":true}",
+                );
+            }
+        });
+        let url = format!("http://127.0.0.1:{port}/ping");
+        let launch = PluginLaunch {
+            http: crate::http::HttpHost::new(None, vec!["<all_urls>".into()], None),
+            ..PluginLaunch::bare(
+                "test.http",
+                r#"
+import { hooks, http } from 'motrix:plugin-api'
+hooks.beforeCreate(async (ctx) => {
+  const response = await http.request({ url: ctx.url, responseType: 'json' })
+  let denied = null
+  try {
+    await http.get('https://outside.example/', { responseType: 'text' })
+  } catch (error) {
+    denied = error.code
+  }
+  ctx.update({ ok: response.body.ok, status: response.status, denied: denied })
+})
+"#,
+                &["http".to_string()],
+                PluginLimits::default(),
+            )
+        };
+        let host = PluginHost::start_with(launch).expect("plugin boots");
+        let outcome = host
+            .invoke_hook(HookName::BeforeCreate, json!({ "url": url }), Map::new())
+            .expect("hook runs");
+        assert_eq!(outcome.patch.get("ok"), Some(&json!(true)));
+        assert_eq!(outcome.patch.get("status"), Some(&json!(200)));
+        // The same host, confined to one host pattern, refuses the other one.
+        let confined = PluginHost::start_with(PluginLaunch {
+            http: crate::http::HttpHost::new(None, vec!["http://127.0.0.1/*".to_string()], None),
+            ..PluginLaunch::bare(
+                "test.http.confined",
+                r#"
+import { hooks, http } from 'motrix:plugin-api'
+hooks.beforeCreate(async (ctx) => {
+  try {
+    await http.get('https://outside.example/', { responseType: 'text' })
+  } catch (error) {
+    ctx.update({ denied: error.code })
+  }
+  ctx.update({ port: null })
+})
+"#,
+                &["http".to_string()],
+                PluginLimits::default(),
+            )
+        })
+        .expect("plugin boots");
+        let confined_outcome = confined
+            .invoke_hook(HookName::BeforeCreate, json!({}), Map::new())
+            .expect("hook runs");
+        assert_eq!(
+            confined_outcome.patch.get("denied"),
+            Some(&json!("plugin.http.host_not_permitted"))
+        );
+        // `<all_urls>` allows the host, so only DNS can fail there.
+        assert_eq!(
+            outcome.patch.get("denied"),
+            Some(&json!("plugin.http.network"))
+        );
     }
 
     #[test]
