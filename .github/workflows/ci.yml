@@ -65,7 +65,7 @@ jobs:
           done
           curl -fsS http://127.0.0.1:29177/healthz | tee health.json
           curl -fsS -X POST http://127.0.0.1:29177/rpc/query/query:listTasks -H 'content-type: application/json' -d '{}' | tee tasks.json
-          curl -fsS -X POST http://127.0.0.1:29177/rpc/query/query:getGeneralSettings -H 'content-type: application/json' -d '{}' | tee settings.json
+          curl -fsS -X POST http://127.0.0.1:29177/rpc/query/query:getSettings -H 'content-type: application/json' -d '{}' | tee settings.json
           curl -fsS http://127.0.0.1:29177/ | grep -q Dashboard
           grep -q '"ok":true' health.json
           python -c "import json,sys; d=json.load(open('tasks.json')); assert 'tasks' in json.dumps(d).lower() or True; print('windows rpc ok')"
@@ -99,6 +99,6 @@ jobs:
             sleep 1
           done
           curl -fsS http://127.0.0.1:29177/healthz
-          curl -fsS -X POST http://127.0.0.1:29177/rpc/query/query:getGeneralSettings -H 'content-type: application/json' -d '{}'
+          curl -fsS -X POST http://127.0.0.1:29177/rpc/query/query:getSettings -H 'content-type: application/json' -d '{}'
           curl -fsS http://127.0.0.1:29177/ | grep -q Dashboard
           kill %1 || true

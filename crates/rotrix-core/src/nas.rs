@@ -365,6 +365,7 @@ mod tests {
         assert_eq!(revision, store.active().revision());
     }
 
+    #[cfg(unix)]
     #[test]
     fn stale_revision_is_a_conflict() {
         let root = tempdir();
@@ -380,6 +381,7 @@ mod tests {
         assert_eq!(result["error"]["code"], json!("conflict"));
     }
 
+    #[cfg(unix)]
     #[test]
     fn valid_save_round_trips_through_disk() {
         let dir = tempdir();

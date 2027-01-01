@@ -93,6 +93,12 @@ impl DirectoryResult {
     }
 }
 
+/// `path.isAbsolute` as Motrix calls it: on Windows a rooted path such as
+/// `/downloads` counts as absolute, which `Path::is_absolute` does not.
+fn is_absolute_like_node(path: &Path) -> bool {
+    path.has_root()
+}
+
 /// Rejects the paths Motrix rejects: empty, too long, relative without a root,
 /// missing, not a directory, unreadable.
 pub fn validate_saved_path(raw: &str) -> Result<String, DirectoryErrorCode> {
@@ -101,7 +107,7 @@ pub fn validate_saved_path(raw: &str) -> Result<String, DirectoryErrorCode> {
         return Err(DirectoryErrorCode::InvalidPath);
     }
     let path = Path::new(trimmed);
-    if !path.is_absolute() {
+    if !is_absolute_like_node(path) {
         return Err(DirectoryErrorCode::InvalidPath);
     }
     let resolved: PathBuf = match std::fs::canonicalize(path) {
@@ -239,6 +245,17 @@ mod tests {
         );
         let dir = std::env::temp_dir();
         assert!(validate_saved_path(&dir.to_string_lossy()).is_ok());
+    }
+
+    /// `path.isAbsolute` on Windows accepts a rooted path with no drive prefix,
+    /// so such a path is looked up (and reported missing) rather than rejected.
+    #[cfg(windows)]
+    #[test]
+    fn a_rooted_path_without_a_drive_is_looked_up() {
+        assert_eq!(
+            validate_saved_path("/definitely/not/here/at/all"),
+            Err(DirectoryErrorCode::NotFound)
+        );
     }
 
     #[test]
