@@ -112,6 +112,97 @@ const EFFECTFUL: [(&str, &[&str]); 13] = [
     ),
 ];
 
+/// What a capability call is allowed to do in the hook phase that is running,
+/// from `hooks/phase-matrix.ts`. Anything not listed is `immediate`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PhaseVerdict {
+    Immediate,
+    /// Allowed, but a pre-hook's write is merged into the task rather than
+    /// applied straight away.
+    Staged,
+    Disallowed,
+}
+
+/// `(capability, method, phase)` rows that are not `immediate`. `ctx.update`
+/// is the `ctx` capability the guest exposes on its hook argument.
+const PHASE_MATRIX: &[(&str, &str, &str, PhaseVerdict)] = &[
+    ("fs.task", "stat", "beforeCreate", PhaseVerdict::Disallowed),
+    (
+        "fs.task",
+        "exists",
+        "beforeCreate",
+        PhaseVerdict::Disallowed,
+    ),
+    (
+        "fs.task",
+        "openReader",
+        "beforeCreate",
+        PhaseVerdict::Disallowed,
+    ),
+    (
+        "fs.task",
+        "computeHash",
+        "beforeCreate",
+        PhaseVerdict::Disallowed,
+    ),
+    (
+        "fs.task",
+        "rename",
+        "beforeCreate",
+        PhaseVerdict::Disallowed,
+    ),
+    (
+        "fs.task",
+        "rename",
+        "beforeFinalize",
+        PhaseVerdict::Disallowed,
+    ),
+    (
+        "fs.task",
+        "rename",
+        "afterComplete",
+        PhaseVerdict::Disallowed,
+    ),
+    ("metadata", "set", "beforeCreate", PhaseVerdict::Staged),
+    ("metadata", "set", "beforeFinalize", PhaseVerdict::Staged),
+    ("metadata", "set", "afterComplete", PhaseVerdict::Disallowed),
+    ("metadata", "set", "onError", PhaseVerdict::Disallowed),
+    ("metadata", "delete", "beforeCreate", PhaseVerdict::Staged),
+    ("metadata", "delete", "beforeFinalize", PhaseVerdict::Staged),
+    (
+        "metadata",
+        "delete",
+        "afterComplete",
+        PhaseVerdict::Disallowed,
+    ),
+    ("metadata", "delete", "onError", PhaseVerdict::Disallowed),
+    ("ctx", "update", "beforeCreate", PhaseVerdict::Staged),
+    ("ctx", "update", "beforeFinalize", PhaseVerdict::Staged),
+    ("ctx", "update", "afterComplete", PhaseVerdict::Disallowed),
+    ("ctx", "update", "onError", PhaseVerdict::Disallowed),
+    // The reader methods Rotrix adds round-trip through the host, so they keep
+    // the phase rule of `openReader`, the method that creates them.
+    ("fs.task", "read", "beforeCreate", PhaseVerdict::Disallowed),
+    (
+        "fs.task",
+        "closeReader",
+        "beforeCreate",
+        PhaseVerdict::Disallowed,
+    ),
+];
+
+pub fn phase_verdict(capability: &str, method: &str, phase: Option<&str>) -> PhaseVerdict {
+    let Some(phase) = phase else {
+        return PhaseVerdict::Immediate;
+    };
+    PHASE_MATRIX
+        .iter()
+        .find(|(cap, name, hook, _)| *cap == capability && *name == method && *hook == phase)
+        .map(|(_, _, _, verdict)| *verdict)
+        .unwrap_or(PhaseVerdict::Immediate)
+}
+
+pub const DISALLOWED_IN_PHASE_CODE: &str = "plugin.capability.disallowed_in_phase";
 pub const DENIED_CODE: &str = "plugin.capability.unavailable";
 pub const HOOK_TIMEOUT_CODE: &str = "plugin.hook.timeout";
 pub const UNKNOWN_COMMAND_CODE: &str = "plugin.command.unknown";
@@ -195,6 +286,11 @@ pub enum HookName {
 }
 
 impl HookName {
+    /// The name the phase matrix keys on.
+    pub fn phase(self) -> Option<&'static str> {
+        Some(self.as_str())
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             Self::BeforeCreate => "beforeCreate",
@@ -490,6 +586,8 @@ struct LaneState {
     logs: Vec<PluginLogLine>,
     hook_metadata: Map<String, Value>,
     metadata_ops: Vec<MetadataOp>,
+    /// The hook whose handler is running, for the phase matrix.
+    phase: Option<&'static str>,
 }
 
 impl LaneState {
@@ -565,6 +663,7 @@ fn run_lane(
         notify: launch.notify,
         http: launch.http,
         ffmpeg: launch.ffmpeg,
+        phase: None,
         task: None,
         logs: Vec::new(),
         hook_metadata: Map::new(),
@@ -617,6 +716,7 @@ fn run_lane(
                         state.hook_metadata = metadata;
                         state.metadata_ops.clear();
                         state.task = task_scope(&payload);
+                        state.phase = hook.phase();
                     }
                     // The guest reads the metadata chain the host carries, so a
                     // later plugin sees what an earlier one staged.
@@ -643,6 +743,7 @@ fn run_lane(
                             outcome.metadata = state.metadata_ops.clone();
                             // Hook exit disposes every reader, as Plan C does.
                             state.task = None;
+                            state.phase = None;
                         }
                         Ok(outcome)
                     })
@@ -931,6 +1032,15 @@ fn capability_call(
     method: &str,
     args: Value,
 ) -> Result<Value, PluginError> {
+    if phase_verdict(capability, method, state.phase) == PhaseVerdict::Disallowed {
+        return Err(PluginError::Guest {
+            code: DISALLOWED_IN_PHASE_CODE.into(),
+            message: format!(
+                "{capability}.{method} not allowed in {}",
+                state.phase.unwrap_or("idle")
+            ),
+        });
+    }
     let text = |name: &str| args.get(name).and_then(Value::as_str).unwrap_or_default();
     let key = text("key");
     match (capability, method) {
@@ -1643,10 +1753,16 @@ fn prelude() -> &'static str {
     };
   }
 
-  function makeContext(payload) {
+  function makeContext(payload, phase) {
     const patch = {};
     const context = Object.assign({}, payload);
     context.update = function (next) {
+      if (phase === 'afterComplete' || phase === 'onError') {
+        throw codedError(
+          'plugin.capability.disallowed_in_phase',
+          'ctx.update not allowed in ' + phase
+        );
+      }
       if (next && typeof next === 'object') Object.assign(patch, next);
       return context;
     };
@@ -1657,7 +1773,7 @@ fn prelude() -> &'static str {
   globalThis.__rotrix_start_hook = function (name, payload) {
     const handler = hooks[name];
     if (typeof handler !== 'function') return JSON.stringify({ patch: {}, handled: false });
-    const built = makeContext(payload);
+    const built = makeContext(payload, name);
     return Promise.resolve(handler(built.context)).then(function () {
       return JSON.stringify({ patch: built.patch, handled: true });
     });
@@ -2024,7 +2140,7 @@ hooks.beforeCreate(async (ctx) => {
             "test.task",
             r#"
 import { hooks, fs } from 'motrix:plugin-api'
-hooks.beforeCreate(async (ctx) => {
+hooks.beforeFinalize(async (ctx) => {
   const stat = await fs.task.stat()
   const digest = await fs.task.computeHash('sha1')
   const reader = fs.task.openReader({ offset: 4, length: 4 })
@@ -2032,7 +2148,6 @@ hooks.beforeCreate(async (ctx) => {
   const second = reader.read(3)
   const end = reader.read(3)
   reader.close()
-  await fs.task.rename('renamed.bin')
   ctx.update({
     size: stat.size,
     digest: digest,
@@ -2048,7 +2163,7 @@ hooks.beforeCreate(async (ctx) => {
         .expect("plugin boots");
         let outcome = host
             .invoke_hook(
-                HookName::BeforeCreate,
+                HookName::BeforeFinalize,
                 json!({ "saveDir": home.path(), "filename": "movie.bin" }),
                 Map::new(),
             )
@@ -2061,7 +2176,46 @@ hooks.beforeCreate(async (ctx) => {
         assert_eq!(outcome.patch.get("first"), Some(&json!("456")));
         assert_eq!(outcome.patch.get("second"), Some(&json!("7")));
         assert_eq!(outcome.patch.get("end"), Some(&Value::Null));
-        assert!(home.path().join("renamed.bin").is_file());
+    }
+
+    #[test]
+    fn the_phase_matrix_refuses_what_motrix_refuses() {
+        let bundle = r#"
+import { hooks, fs } from 'motrix:plugin-api'
+hooks.beforeCreate(async (ctx) => {
+  try {
+    await fs.task.stat()
+  } catch (error) {
+    ctx.update({ deniedInCreate: error.code })
+  }
+  ctx.update({ renamed: 'not attempted' })
+})
+hooks.onError(async (ctx) => {
+  ctx.update({ errorPhase: true })
+})
+"#;
+        let home = tempfile::tempdir().unwrap();
+        std::fs::write(home.path().join("movie.bin"), b"x").unwrap();
+        let host = PluginHost::start(
+            "test.phase",
+            bundle,
+            &["fs.task.read".to_string()],
+            PluginLimits::default(),
+        )
+        .expect("plugin boots");
+        let payload = json!({ "saveDir": home.path(), "filename": "movie.bin" });
+        let created = host
+            .invoke_hook(HookName::BeforeCreate, payload.clone(), Map::new())
+            .expect("hook runs");
+        assert_eq!(
+            created.patch.get("deniedInCreate"),
+            Some(&json!("plugin.capability.disallowed_in_phase"))
+        );
+        // `ctx.update` is itself refused once the task is complete.
+        let error = host
+            .invoke_hook(HookName::OnError, payload, Map::new())
+            .expect_err("ctx.update is disallowed on the error path");
+        assert_eq!(error.code(), "plugin.capability.disallowed_in_phase");
     }
 
     #[test]
