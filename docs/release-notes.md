@@ -1,5 +1,57 @@
 This release was prepared by an AI agent (OpenHands) on behalf of SSIT2051.
 
+## Rotrix 0.2.0
+
+The first release that carries everything since the initial port: a pure-Rust
+BitTorrent engine, media extraction, the tray, download-source admission, the
+HLS and DASH manifest readers, and a CI gate that opens the real window on
+Windows and macOS.
+
+### Since 0.1.0
+
+- **BitTorrent in Rust.** Magnets, torrent files and metalinks run on an
+  in-process engine with Motrix's tracker plans applied; `aria2c` is no longer
+  the torrent path. NAT discovery and port mapping are ported alongside it.
+- **Media extraction.** URL classification, the yt-dlp resolver and its settings
+  are ported from `src/core/media/*`, and the built-in engine now downloads an
+  HLS manifest itself: master playlist, variant, init segment and every media
+  part in order, honouring byte ranges.
+- **HLS and DASH readers.** `rotrix_core::hls` and `rotrix_core::dash` port
+  `hls-parser.ts` and `dash-parser.ts`, including fMP4 init segments, AES-128
+  explicit and sequence IVs, `METHOD=NONE`, byte-range accumulation, the live
+  guard, `SegmentTemplate` with timeline or duration, `SegmentList`,
+  `SegmentBase`, BaseURL hierarchies, bandwidth selection and the dynamic/DRM
+  guards.
+- **Download-source admission.** `analyzeDownloadSource` plus the mirror-list
+  admission rules, with the magnet identity rules from `@motrix/torrent`.
+- **The tray.** Policy, speed labels, speedometer artwork and the menu, checked
+  against Motrix's own rendering.
+- **Plugins removed.** Motrix's third-party plugin host is gone on purpose; the
+  two registry channels a plugin-free build still serves are answered.
+- **The RPC surface is complete** for a plugin-free build: 112 commands, 65
+  queries and 71 events, plus 27 locales and 2,633 en-US keys.
+- **CI opens the GUI.** The Windows and macOS jobs launch `rotrix-desktop`,
+  wait for the tao window and the wry webview to exist, screenshot the desktop,
+  assert the image is not empty and upload it as an artefact.
+
+### Verification for this release
+
+- Unit and integration tests: `cargo test --workspace` (211 tests).
+- Contract parity: 7,272 cases diffed against Motrix's own TypeScript, including
+  102 download-source URLs, 12 mirror lists, 20 HLS playlists through both
+  readers and 15 DASH manifests.
+- 334 recorded HTTP cases replay with no drift.
+- `scripts/gate.sh` (fmt, clippy, tests, parity, recorded replay, rust-anything
+  gate) is green, and GitHub CI is green on `rust`, `tray`, `parity`, `windows`
+  and `macos`.
+
+### Still not ported
+
+The NAS operator admin screens answer `501 notPorted`, the format-picker overlay
+does not prompt, DASH segments are planned but not fetched, AES-128 HLS is left
+to yt-dlp, and the UI has not been pixel-compared with Motrix. `docs/parity.md`
+records precisely what is checked.
+
 ## Rotrix 0.1.0
 
 Motrix rebuilt in Rust: one engine, one HTTP/RPC surface and one Leptos UI, with
