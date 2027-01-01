@@ -109,7 +109,6 @@ pub struct AppState {
     pub update: tokio::sync::Mutex<rotrix_core::update::UpdateState>,
     pub trackers: tokio::sync::Mutex<rotrix_core::trackers::TrackerCache>,
     pub renderer: tokio::sync::Mutex<crate::renderer_rpc::RendererRuntime>,
-    pub plugins: std::sync::Mutex<rotrix_core::plugins::PluginHost>,
     pub legacy: std::sync::Mutex<crate::legacy_rpc::LegacyRuntime>,
     pub creator: std::sync::Mutex<crate::torrents_rpc::CreatorState>,
     pub nat: tokio::sync::Mutex<crate::nat_rpc::NatRuntime>,
@@ -129,9 +128,6 @@ impl AppState {
             )),
             trackers: tokio::sync::Mutex::new(trackers),
             renderer: tokio::sync::Mutex::new(renderer),
-            plugins: std::sync::Mutex::new(rotrix_core::plugins::PluginHost::load(
-                &rotrix.data_dir,
-            )),
             legacy: std::sync::Mutex::new(crate::legacy_rpc::LegacyRuntime::new(&rotrix.data_dir)),
             creator: std::sync::Mutex::new(crate::torrents_rpc::CreatorState::new()),
             nat: tokio::sync::Mutex::new(crate::nat_rpc::NatRuntime::new(
@@ -528,9 +524,6 @@ pub async fn handle_command(state: &AppState, channel: &str, args: Value) -> Api
             Ok(json!(state.window.resize(width, height)))
         }
         other => {
-            if let Some(result) = crate::plugins_rpc::handle_command(state, other, &args).await {
-                return result;
-            }
             if let Some(result) = crate::legacy_rpc::handle_command(state, other, &args).await {
                 return result;
             }
@@ -911,9 +904,6 @@ pub async fn handle_query(state: &AppState, channel: &str, args: Value) -> ApiRe
             }))
         }
         other => {
-            if let Some(result) = crate::plugins_rpc::handle_query(state, other, &args).await {
-                return result;
-            }
             if let Some(result) = crate::legacy_rpc::handle_query(state, other, &args).await {
                 return result;
             }

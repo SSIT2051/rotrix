@@ -19,7 +19,6 @@ pub enum Page {
     Dashboard,
     Downloads,
     Trackers,
-    Plugins,
     Notifications,
     Settings,
 }
@@ -30,7 +29,6 @@ impl Page {
             Page::Dashboard => "dashboard",
             Page::Downloads => "downloads",
             Page::Trackers => "trackers",
-            Page::Plugins => "plugins",
             Page::Notifications => "notifications",
             Page::Settings => "settings",
         }
@@ -41,7 +39,6 @@ impl Page {
             Page::Dashboard => "nav.dashboard",
             Page::Downloads => "nav.downloads",
             Page::Trackers => "nav.trackers",
-            Page::Plugins => "nav.plugins",
             Page::Notifications => "nav.notifications",
             Page::Settings => "nav.settings",
         }
@@ -52,7 +49,6 @@ impl Page {
             "" | "dashboard" => Some(Page::Dashboard),
             "downloads" => Some(Page::Downloads),
             "trackers" => Some(Page::Trackers),
-            "plugins" => Some(Page::Plugins),
             "notifications" => Some(Page::Notifications),
             "settings" => Some(Page::Settings),
             _ => None,
@@ -209,7 +205,6 @@ pub fn render(data: &ViewData) -> String {
         Page::Dashboard,
         Page::Downloads,
         Page::Trackers,
-        Page::Plugins,
         Page::Notifications,
         Page::Settings,
     ];

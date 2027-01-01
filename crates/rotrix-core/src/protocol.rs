@@ -16,16 +16,6 @@ pub mod command {
     pub const REPORT_RENDERER_FAILURE: &str = "command:reportRendererFailure";
     pub const RECOVER_CURRENT_RENDERER: &str = "command:recoverCurrentRenderer";
     pub const OPEN_RENDERER_DIAGNOSTICS: &str = "command:openRendererDiagnostics";
-    pub const UPDATE_PLUGIN_OPERATION_DRAFT: &str = "command:updatePluginOperationDraft";
-    pub const REVEAL_PLUGIN_OPERATION: &str = "command:revealPluginOperation";
-    pub const GET_PLUGIN_OPERATIONS: &str = "command:getPluginOperations";
-    pub const PREPARE_PLUGIN_OPERATION: &str = "command:preparePluginOperation";
-    pub const PICK_PLUGIN_OPERATION_FILE: &str = "command:pickPluginOperationFile";
-    pub const GET_PLUGIN_OPERATION_PICKER: &str = "command:getPluginOperationPicker";
-    pub const DISCARD_PLUGIN_OPERATION: &str = "command:discardPluginOperation";
-    pub const START_PLUGIN_OPERATION: &str = "command:startPluginOperation";
-    pub const GET_PLUGIN_OPERATION_JOB: &str = "command:getPluginOperationJob";
-    pub const CANCEL_PLUGIN_OPERATION: &str = "command:cancelPluginOperation";
     pub const PICK_FILE: &str = "command:pickFile";
     pub const ACTIVATE_LEGACY_BT: &str = "command:activateLegacyBt";
     pub const ACTIVATE_LEGACY_HTTP: &str = "command:activateLegacyHttp";
@@ -68,19 +58,7 @@ pub mod command {
     pub const ACCEPT_DISCLAIMER: &str = "command:acceptDisclaimer";
     pub const DECLINE_DISCLAIMER: &str = "command:declineDisclaimer";
     pub const SET_DISCLAIMER_LANGUAGE: &str = "command:setDisclaimerLanguage";
-    pub const ENABLE_PLUGIN: &str = "command:enablePlugin";
-    pub const DISABLE_PLUGIN: &str = "command:disablePlugin";
-    pub const UPDATE_PLUGIN_ORDER: &str = "command:updatePluginOrder";
-    pub const UPDATE_PLUGIN_CONFIG: &str = "command:updatePluginConfig";
     pub const PREVIEW_BATCH_RENAME: &str = "command:previewBatchRename";
-    pub const INSTALL_PLUGIN: &str = "command:installPlugin";
-    pub const CONFIRM_PLUGIN_INSTALL: &str = "command:confirmPluginInstall";
-    pub const CANCEL_PLUGIN_INSTALL: &str = "command:cancelPluginInstall";
-    pub const UNINSTALL_PLUGIN: &str = "command:uninstallPlugin";
-    pub const UPDATE_PLUGIN_GRANTS: &str = "command:updatePluginGrants";
-    pub const CLEAR_PLUGIN_LOGS: &str = "command:clearPluginLogs";
-    pub const SET_PLUGIN_LOG_VERBOSE: &str = "command:setPluginLogVerbose";
-    pub const CHECK_PLUGIN_UPDATES: &str = "command:checkPluginUpdates";
     pub const INSTALL_BUILTIN_UPDATE: &str = "command:installBuiltinUpdate";
     pub const CONFIRM_BUILTIN_UPDATE: &str = "command:confirmBuiltinUpdate";
     pub const CANCEL_BUILTIN_UPDATE: &str = "command:cancelBuiltinUpdate";
@@ -173,20 +151,8 @@ pub mod query {
     pub const GET_SYSTEM_ACCENT_COLOR: &str = "query:getSystemAccentColor";
     pub const GET_UPDATE_STATE: &str = "query:getUpdateState";
     pub const GET_SYSTEM_PROXY: &str = "query:getSystemProxy";
-    pub const LIST_PLUGINS: &str = "query:listPlugins";
-    pub const GET_PLUGIN_MANIFEST: &str = "query:getPluginManifest";
-    pub const GET_PLUGIN_CONFIG: &str = "query:getPluginConfig";
-    pub const GET_PLUGIN_GRANTS: &str = "query:getPluginGrants";
-    pub const LIST_PLUGIN_GRANTS: &str = "query:listPluginGrants";
-    pub const GET_PLUGIN_COMMAND_GRAPH: &str = "query:getPluginCommandGraph";
-    pub const GET_PLUGIN_LOGS: &str = "query:getPluginLogs";
-    pub const GET_PLUGIN_LOG_STATE: &str = "query:getPluginLogState";
-    pub const LIST_REGISTRY_PLUGINS: &str = "query:listRegistryPlugins";
     pub const GET_REGISTRY_STATUS: &str = "query:getRegistryStatus";
-    pub const GET_REGISTRY_PLUGIN: &str = "query:getRegistryPlugin";
     pub const GET_CONTRIBUTION_INDEX: &str = "query:getContributionIndex";
-    pub const CHECK_PLUGIN_COMPATIBILITY: &str = "query:checkPluginCompatibility";
-    pub const GET_PLUGIN_HOOK_RANK: &str = "query:getPluginHookRank";
     pub const GET_TASK_FILES: &str = "query:getTaskFiles";
     pub const GET_TASK_PIECES: &str = "query:getTaskPieces";
     pub const GET_TASK_PEERS: &str = "query:getTaskPeers";
@@ -241,14 +207,6 @@ pub mod event {
     pub const ENGINE_DISCONNECTED: &str = "event:engineDisconnected";
     pub const ENGINE_RECOVERED: &str = "event:engineRecovered";
     pub const ENGINE_RECONNECTING: &str = "event:engineReconnecting";
-    pub const PLUGIN_ERROR: &str = "event:pluginError";
-    pub const PLUGIN_TIMEOUT: &str = "event:pluginTimeout";
-    pub const PLUGIN_STATUS_CHANGED: &str = "event:pluginStatusChanged";
-    pub const PLUGIN_SECURITY_CHANGED: &str = "event:pluginSecurityChanged";
-    pub const PLUGIN_INSTALLED: &str = "event:pluginInstalled";
-    pub const PLUGIN_UNINSTALLED: &str = "event:pluginUninstalled";
-    pub const PLUGIN_INSTALL_CONSENT_REQUESTED: &str = "event:pluginInstallConsentRequested";
-    pub const PLUGIN_INSTALL_PROGRESS: &str = "event:pluginInstallProgress";
     pub const ENGINE_STATE_CHANGED: &str = "event:engineStateChanged";
     pub const ENGINE_ACTIVE_CHANGED: &str = "event:engineActiveChanged";
     pub const ENGINE_RESTART_REQUIRED: &str = "event:engineRestartRequired";
@@ -295,13 +253,7 @@ pub mod event {
     pub const GEO_I_P_STATUS_CHANGED: &str = "event:geoipStatusChanged";
     pub const YTDLP_INSTALL_STATUS_CHANGED: &str = "event:ytdlpInstallStatusChanged";
     pub const FFMPEG_INSTALL_STATUS_CHANGED: &str = "event:ffmpegInstallStatusChanged";
-    pub const PLUGIN_CONFIG_CHANGED: &str = "event:pluginConfigChanged";
-    pub const PLUGIN_GRANTS_CHANGED: &str = "event:pluginGrantsChanged";
-    pub const PLUGIN_EVICTED: &str = "event:pluginEvicted";
-    pub const PLUGIN_ACTIVATION_CAP_EXCEEDED: &str = "event:pluginActivationCapExceeded";
-    pub const PLUGIN_LOG: &str = "event:pluginLog";
     pub const CONTRIBUTION_INDEX_CHANGED: &str = "event:contributionIndexChanged";
-    pub const PLUGIN_COMMAND_INVOKED: &str = "event:pluginCommandInvoked";
     pub const NOTIFICATION_ADDED: &str = "event:notificationAdded";
     pub const NOTIFICATIONS_CHANGED: &str = "event:notificationsChanged";
     pub const ENGINE_FAILURE_OCCURRED: &str = "event:engineFailureOccurred";
@@ -313,7 +265,7 @@ pub mod event {
     pub const WINDOW_MAXIMIZED_CHANGED: &str = "event:windowMaximizedChanged";
 }
 
-pub const COMMANDS: [&str; 134] = [
+pub const COMMANDS: [&str; 112] = [
     "command:saveNasSettings",
     "command:acknowledgeGraphicsRecoveryNotice",
     "command:executeRendererSubmission",
@@ -323,16 +275,6 @@ pub const COMMANDS: [&str; 134] = [
     "command:reportRendererFailure",
     "command:recoverCurrentRenderer",
     "command:openRendererDiagnostics",
-    "command:updatePluginOperationDraft",
-    "command:revealPluginOperation",
-    "command:getPluginOperations",
-    "command:preparePluginOperation",
-    "command:pickPluginOperationFile",
-    "command:getPluginOperationPicker",
-    "command:discardPluginOperation",
-    "command:startPluginOperation",
-    "command:getPluginOperationJob",
-    "command:cancelPluginOperation",
     "command:pickFile",
     "command:activateLegacyBt",
     "command:activateLegacyHttp",
@@ -375,19 +317,7 @@ pub const COMMANDS: [&str; 134] = [
     "command:acceptDisclaimer",
     "command:declineDisclaimer",
     "command:setDisclaimerLanguage",
-    "command:enablePlugin",
-    "command:disablePlugin",
-    "command:updatePluginOrder",
-    "command:updatePluginConfig",
     "command:previewBatchRename",
-    "command:installPlugin",
-    "command:confirmPluginInstall",
-    "command:cancelPluginInstall",
-    "command:uninstallPlugin",
-    "command:updatePluginGrants",
-    "command:clearPluginLogs",
-    "command:setPluginLogVerbose",
-    "command:checkPluginUpdates",
     "command:installBuiltinUpdate",
     "command:confirmBuiltinUpdate",
     "command:cancelBuiltinUpdate",
@@ -450,7 +380,7 @@ pub const COMMANDS: [&str; 134] = [
     "command:cancelFfmpegInstall",
 ];
 
-pub const QUERIES: [&str; 77] = [
+pub const QUERIES: [&str; 65] = [
     "query:getNasSettings",
     "query:getPortableMode",
     "query:getGraphicsRecoveryNotice",
@@ -478,20 +408,8 @@ pub const QUERIES: [&str; 77] = [
     "query:getSystemAccentColor",
     "query:getUpdateState",
     "query:getSystemProxy",
-    "query:listPlugins",
-    "query:getPluginManifest",
-    "query:getPluginConfig",
-    "query:getPluginGrants",
-    "query:listPluginGrants",
-    "query:getPluginCommandGraph",
-    "query:getPluginLogs",
-    "query:getPluginLogState",
-    "query:listRegistryPlugins",
     "query:getRegistryStatus",
-    "query:getRegistryPlugin",
     "query:getContributionIndex",
-    "query:checkPluginCompatibility",
-    "query:getPluginHookRank",
     "query:getTaskFiles",
     "query:getTaskPieces",
     "query:getTaskPeers",
@@ -530,7 +448,7 @@ pub const QUERIES: [&str; 77] = [
     "query:checkTaskFileExists",
 ];
 
-pub const EVENTS: [&str; 85] = [
+pub const EVENTS: [&str; 71] = [
     "event:rendererIntent",
     "event:rendererHealthProbe",
     "event:legacyImportNavigationChanged",
@@ -546,14 +464,6 @@ pub const EVENTS: [&str; 85] = [
     "event:engineDisconnected",
     "event:engineRecovered",
     "event:engineReconnecting",
-    "event:pluginError",
-    "event:pluginTimeout",
-    "event:pluginStatusChanged",
-    "event:pluginSecurityChanged",
-    "event:pluginInstalled",
-    "event:pluginUninstalled",
-    "event:pluginInstallConsentRequested",
-    "event:pluginInstallProgress",
     "event:engineStateChanged",
     "event:engineActiveChanged",
     "event:engineRestartRequired",
@@ -600,13 +510,7 @@ pub const EVENTS: [&str; 85] = [
     "event:geoipStatusChanged",
     "event:ytdlpInstallStatusChanged",
     "event:ffmpegInstallStatusChanged",
-    "event:pluginConfigChanged",
-    "event:pluginGrantsChanged",
-    "event:pluginEvicted",
-    "event:pluginActivationCapExceeded",
-    "event:pluginLog",
     "event:contributionIndexChanged",
-    "event:pluginCommandInvoked",
     "event:notificationAdded",
     "event:notificationsChanged",
     "event:engineFailureOccurred",

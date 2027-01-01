@@ -33,17 +33,22 @@ missing page.
 
 ## Verified by tests
 
-`cargo test --workspace` — 139 tests: engine byte-exactness for single and
+`cargo test --workspace` — 129 tests: engine byte-exactness for single and
 segmented transfers, resume after pause, HTTP error surfacing, filename parsing
 (RFC 6266), settings repair, speed-limit maths, i18n fallback and RTL, SSR
 pages, RPC dispatch, auth, the event socket, and task persistence across
 restarts.
 
+## Deliberately not ported
+
+Third-party plugin support was dropped on request: no QuickJS sandbox, no
+manifest/grant model, no registry and no plugin RPC channels. The catalogue
+diff in `scripts/parity/compare.py` names the 22 commands, 12 queries and 14
+events that Motrix has and Rotrix no longer answers, so a missing *other*
+channel still fails parity.
+
 ## Ported, but not yet diffed against the original
 
-- The four plugin hooks Motrix's own fixtures exercise (`tests/fixtures/plugins/*`):
-  the lane runs them and stages the same effects, but the fixture bundles were
-  not replayed side by side against `quickjs-emscripten`.
 - RPC response bodies beyond the 11 recorded cases. Shapes follow
   `src/shared/schemas/*`, but Motrix's Fastify handlers were never run side by
   side to compare field by field.
@@ -54,7 +59,7 @@ restarts.
 
 | Area | Motrix units | State |
 | --- | --- | --- |
-| Plugin execution | `src/core/plugin/*` | Manifests, contributions and the permission model are parsed and stored (`rotrix_core::plugins`); `dist/plugin.js` runs in a QuickJS lane per plugin (`rotrix_core::plugin_host`) with permission-checked capabilities, hook effects and `beforeCreate` rewriting a task before it is stored (`rotrix_core::plugin_runtime`). Crypto (md5/sha1/sha256/sha384/sha512 hash, hmac, randomBytes, AES-CBC/AES-GCM), sandboxed `fs.storage`, per-plugin `config` (stored → schema default → undefined, secrets refused without a decryptor), `i18n.t` over the plugin's flattened `l10n` dictionaries and `notify` (unavailable in the server runtime) and `fs.task` live in `rotrix_core::plugin_capabilities`; outbound `http` is `rotrix_core::http` with Motrix's manifest host-pattern grammar, per-hop redirect re-validation, body cap, Range support and a JSON-backed cookie jar. `ffmpeg` is `rotrix_core::ffmpeg` (probe/run/transcode/extractAudio, path safety, codec allowlists, sanitised env, timeout and process-group kill). All of them are wired into the lane, and the hook-phase matrix (`hooks/phase-matrix.ts`) is enforced: a call the running phase forbids answers `plugin.capability.disallowed_in_phase`, and `ctx.update` is staged in the pre-hooks and refused once the task is complete |
+| Plugins | `src/core/plugin/*`, `src/renderer/routes/plugins/*` | Removed on request. Motrix's plugin sandbox (QuickJS lane, manifests, grants, registry, 22 commands + 12 queries + 14 events) is not ported: `scripts/parity/compare.py` lists those channels as deliberately dropped, so any *other* missing channel still fails the run |
 | NAS pairing | `src/server/*` | Package settings, validation and revisioning are stored (`rotrix_core::nas`); no pairing handshake against a real NAS |
 | Media grabbing | `src/main/media/*` | yt-dlp and ffmpeg are detected and installed from their release feeds; no site-specific grabber UI |
 | Electron renderer components | `src/renderer/**` | Replaced by Leptos pages, not a component-by-component port |
@@ -87,7 +92,6 @@ Every channel below does real work rather than answering `501`:
 | Tracker plans | `command:setTaskBtTracker`, `command:syncTaskBtTracker`, `query:getTaskBtTracker` | Plans stored per task in `tracker-plans.json`, applied through `AddTorrentOptions.trackers` |
 | NAT / UPnP | `command:enableNat`, `disableNat`, `forceRemapNat`, `exportNatBundle`, `getNatDiagnostic`, `runNatDiagnostic`, `query:getNatStatus`, `query:getNatDiagnostic` | `librqbit-upnp` gateway discovery and port mapping, with a JSON diagnostic bundle |
 | Torrent authoring | `command:createTorrent`, `command:parseTorrent` | Bencode writer/reader, info hash cross-checked against librqbit |
-| Plugins | `query:listPlugins`, `query:getPluginManifest`, `query:getPluginCommandGraph`, `command:enablePlugin`, `disablePlugin`, `installPlugin`, `updatePluginGrants`, `getPluginOperations` | Manifest parse, contribution and grant listing, enable/disable and install state persisted |
 | NAS settings | `query:getNasSettings`, `command:saveNasSettings`, `command:reloadNasSettings` | Package settings validated and revisioned in `rotrix_core::nas` |
 | Legacy import | `query:discoverLegacyImport`, `query:scanLegacyImport`, `command:pickLegacyImportSource`, `commitLegacyImport`, `cancelLegacyImport` | Reads a v1 data directory and maps tasks into the current store |
 | Renderer supervision | `command:reportRendererFailure`, `recoverCurrentRenderer`, `acknowledgeRendererProbe`, `openRendererDiagnostics`, `query:getRendererSession` | Generation counter, exit classification, diagnostics written to disk |
@@ -105,7 +109,7 @@ Every channel below does real work rather than answering `501`:
   cases; recording has no drift. Replay runs with `ROTRIX_ACCENT_COLOR` set,
   because `query:getSystemAccentColor` answers with the machine's setting
   otherwise.
-- `cargo test --workspace`: 139 tests, including a test that runs the desktop
+- `cargo test --workspace`: 129 tests, including a test that runs the desktop
   binary and fetches the dashboard from it, torrent creation checked against
   librqbit's info hash, and a librqbit session that adds a torrent with a
   tracker plan attached.

@@ -67,7 +67,6 @@ async fn pages_render_with_navigation_and_assets_load() {
         "/downloads",
         "/settings",
         "/trackers",
-        "/plugins",
         "/notifications",
     ] {
         let response = reqwest::get(format!("{}{}", server.base, page))

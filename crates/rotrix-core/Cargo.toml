@@ -7,13 +7,6 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-rquickjs = "0.15"
-md-5 = "0.10"
-hmac = "0.12"
-digest = "0.10"
-aes = { version = "0.8", features = ["zeroize"] }
-cbc = { version = "0.1", features = ["alloc"] }
-aes-gcm = { version = "0.10", features = ["aes", "alloc"] }
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true

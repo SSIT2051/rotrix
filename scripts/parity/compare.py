@@ -24,6 +24,67 @@ CASE_KEYS = {
     "share": "share",
 }
 
+# Rotrix dropped third-party plugin support on request: no plugin sandbox, no
+# plugin registry and no plugin RPC channels. These are the channels Motrix has
+# and Rotrix no longer answers; anything else missing from the catalogue is a
+# regression and still fails the run.
+PLUGIN_CHANNELS = {
+    "commands": [
+        "command:cancelPluginInstall",
+        "command:cancelPluginOperation",
+        "command:checkPluginUpdates",
+        "command:clearPluginLogs",
+        "command:confirmPluginInstall",
+        "command:disablePlugin",
+        "command:discardPluginOperation",
+        "command:enablePlugin",
+        "command:getPluginOperationJob",
+        "command:getPluginOperationPicker",
+        "command:getPluginOperations",
+        "command:installPlugin",
+        "command:pickPluginOperationFile",
+        "command:preparePluginOperation",
+        "command:revealPluginOperation",
+        "command:setPluginLogVerbose",
+        "command:startPluginOperation",
+        "command:uninstallPlugin",
+        "command:updatePluginConfig",
+        "command:updatePluginGrants",
+        "command:updatePluginOperationDraft",
+        "command:updatePluginOrder"
+    ],
+    "queries": [
+        "query:checkPluginCompatibility",
+        "query:getPluginCommandGraph",
+        "query:getPluginConfig",
+        "query:getPluginGrants",
+        "query:getPluginHookRank",
+        "query:getPluginLogState",
+        "query:getPluginLogs",
+        "query:getPluginManifest",
+        "query:getRegistryPlugin",
+        "query:listPluginGrants",
+        "query:listPlugins",
+        "query:listRegistryPlugins"
+    ],
+    "events": [
+        "event:pluginActivationCapExceeded",
+        "event:pluginCommandInvoked",
+        "event:pluginConfigChanged",
+        "event:pluginError",
+        "event:pluginEvicted",
+        "event:pluginGrantsChanged",
+        "event:pluginInstallConsentRequested",
+        "event:pluginInstallProgress",
+        "event:pluginInstalled",
+        "event:pluginLog",
+        "event:pluginSecurityChanged",
+        "event:pluginStatusChanged",
+        "event:pluginTimeout",
+        "event:pluginUninstalled"
+    ],
+}
+
 
 def load(path: str):
     with open(path, encoding="utf-8") as handle:
@@ -57,8 +118,11 @@ def main(out_dir: str) -> int:
     for key in ("commands", "queries", "events", "locales", "enUSKeys"):
         want = catalog_expected[key]
         got = catalog_actual[key]
+        dropped = PLUGIN_CHANNELS.get(key, [])
+        want = [name for name in want if name not in dropped]
         if want == got:
-            print(f"catalog.{key}: {len(want)} entries, ok")
+            note = f" ({len(dropped)} plugin channels dropped on request)" if dropped else ""
+            print(f"catalog.{key}: {len(want)} entries, ok{note}")
             continue
         only_motrix = sorted(set(want) - set(got))
         only_rotrix = sorted(set(got) - set(want))

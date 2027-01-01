@@ -1,5 +1,5 @@
 //! Page bodies. Each page mirrors a Motrix renderer route
-//! (`src/renderer/routes/{dashboard,downloads,settings,trackers,plugins,notifications}`).
+//! (`src/renderer/routes/{dashboard,downloads,settings,trackers,notifications}`).
 
 use crate::icons;
 use crate::unit_system;
@@ -477,62 +477,6 @@ fn trackers_page(data: &ViewData) -> impl IntoView {
     }
 }
 
-fn plugins_page(data: &ViewData) -> impl IntoView {
-    let capabilities = [
-        (
-            "Native HTTP engine",
-            "ready",
-            "Ranged, resumable, multi-connection downloads in Rust",
-        ),
-        (
-            "aria2 backend",
-            "optional",
-            "JSON-RPC client + process manager, protocol compatible",
-        ),
-        (
-            "yt-dlp resolver",
-            "missing",
-            "Media extraction is not ported yet",
-        ),
-        ("ffmpeg muxing", "missing", "HLS muxing is not ported yet"),
-        (
-            "Browser bridge",
-            "missing",
-            "Native messaging host is not ported yet",
-        ),
-    ];
-    let rows = capabilities
-        .into_iter()
-        .map(|(name, state, detail)| {
-            let pill = "pill";
-            view! {
-                <tr>
-                    <td><strong>{name}</strong></td>
-                    <td><span class=pill>{state}</span></td>
-                    <td class="hint">{detail}</td>
-                </tr>
-            }
-            .into_any()
-        })
-        .collect_view();
-    view! {
-        <section class="card">
-            <div class="card-head"><h2>{t_or(data, "panel.plugins.title", "Plugins")}</h2></div>
-            <div class="card-body">
-                <p class="hint">
-                    "Motrix 2.x runs third-party plugins in a QuickJS sandbox with a signed manifest and a grant model. "
-                    "Rotrix keeps the same plugin channel names but the sandbox host is not ported yet; this page reports "
-                    "which built-in capabilities exist in the Rust engine today."
-                </p>
-                <table class="table">
-                    <thead><tr><th>"Capability"</th><th>"State"</th><th>"Notes"</th></tr></thead>
-                    <tbody>{rows}</tbody>
-                </table>
-            </div>
-        </section>
-    }
-}
-
 fn notifications_page(data: &ViewData) -> impl IntoView {
     if data.notifications.is_empty() {
         return view! {
@@ -590,7 +534,6 @@ pub fn page_body(data: &ViewData) -> impl IntoView {
         Page::Dashboard => dashboard_page(data).into_any(),
         Page::Downloads => downloads_page(data).into_any(),
         Page::Trackers => trackers_page(data).into_any(),
-        Page::Plugins => plugins_page(data).into_any(),
         Page::Notifications => notifications_page(data).into_any(),
         Page::Settings => settings_page(data).into_any(),
     }
