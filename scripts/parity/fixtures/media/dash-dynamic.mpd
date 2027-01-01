@@ -1,0 +1,6 @@
+<?xml version="1.0"?>
+<MPD type="dynamic" xmlns="urn:mpeg:dash:schema:mpd:2011">
+ <Period><AdaptationSet mimeType="video/mp4">
+  <Representation id="v" bandwidth="1000000" baseURL="v.mp4"/>
+ </AdaptationSet></Period>
+</MPD>

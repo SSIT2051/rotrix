@@ -17,14 +17,17 @@
 
 pub mod aria2;
 pub mod bt_engine;
+pub mod dash;
 pub mod dirs;
 pub mod download_source;
 pub mod events;
 pub mod format;
 pub mod graphics_recovery;
+pub mod hls;
 pub mod i18n;
 pub mod legacy_import;
 pub mod media;
+pub mod media_plan;
 pub mod media_url;
 pub mod model;
 pub mod nas;

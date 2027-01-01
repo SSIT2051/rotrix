@@ -28,6 +28,9 @@ BUCKETS = [
     "mediaYouTube",
     "downloadSources",
     "sourceLists",
+    "hlsMaster",
+    "hlsMedia",
+    "dash",
 ]
 
 CASE_KEYS = {
@@ -49,6 +52,9 @@ CASE_KEYS = {
     "mediaYouTube": "mediaUrls",
     "downloadSources": "downloadSources",
     "sourceLists": "sourceLists",
+    "hlsMaster": "hls",
+    "hlsMedia": "hls",
+    "dash": "dash",
 }
 
 # Rotrix dropped third-party plugin support on request: no plugin sandbox, no

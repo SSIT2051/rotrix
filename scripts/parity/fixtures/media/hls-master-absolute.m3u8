@@ -1,0 +1,5 @@
+#EXTM3U
+#EXT-X-STREAM-INF:BANDWIDTH=1000000
+https://other.example/streams/prog/index.m3u8
+#EXT-X-STREAM-INF:BANDWIDTH=2000000
+//cdn.example/streams/prog2/index.m3u8

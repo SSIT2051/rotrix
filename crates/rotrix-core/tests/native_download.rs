@@ -204,3 +204,102 @@ async fn http_error_surfaces_as_job_error() {
     let snapshot = job.snapshot();
     assert!(snapshot.error.unwrap_or_default().contains("404"));
 }
+
+/// HLS: master playlist → fMP4 media playlist with a byte-ranged init and two
+/// segments. The engine must fetch each part, honour the range and concatenate
+/// them in order.
+#[tokio::test]
+async fn hls_manifest_downloads_every_segment_in_order() {
+    let init = payload(720);
+    let first = payload(1024);
+    let second = payload(2048);
+    let media_playlist = "#EXTM3U\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-MEDIA-SEQUENCE:1\n\
+#EXT-X-MAP:URI=\"init.mp4\",BYTERANGE=\"720@0\"\n\
+#EXTINF:4.0,\nseg0.m4s\n#EXTINF:4.0,\nseg1.m4s\n#EXT-X-ENDLIST\n";
+    let master = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=900000\nhi/index.m3u8\n";
+    let mut init_body = init.clone();
+    init_body.extend_from_slice(&first); // the range must cut this tail off
+    let mut expected = init.clone();
+    expected.extend_from_slice(&first);
+    expected.extend_from_slice(&second);
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        loop {
+            let Ok((mut socket, _)) = listener.accept().await else {
+                break;
+            };
+            let master = master.to_string();
+            let media_playlist = media_playlist.to_string();
+            let init_body = init_body.clone();
+            let first = first.clone();
+            let second = second.clone();
+            let init_len = init.len();
+            tokio::spawn(async move {
+                let mut buffer = vec![0u8; 4096];
+                let read = socket.read(&mut buffer).await.unwrap_or(0);
+                let request = String::from_utf8_lossy(&buffer[..read]).to_string();
+                let path = request
+                    .lines()
+                    .next()
+                    .and_then(|line| line.split_whitespace().nth(1))
+                    .unwrap_or("/")
+                    .to_string();
+                let range = request.lines().find_map(|line| {
+                    line.to_ascii_lowercase()
+                        .strip_prefix("range: bytes=")
+                        .map(str::to_string)
+                });
+                let (status, content_type, body) = match path.as_str() {
+                    "/master.m3u8" => (
+                        "200 OK",
+                        "application/vnd.apple.mpegurl",
+                        master.into_bytes(),
+                    ),
+                    "/hi/index.m3u8" => (
+                        "200 OK",
+                        "application/vnd.apple.mpegurl",
+                        media_playlist.into_bytes(),
+                    ),
+                    "/hi/init.mp4" | "/hi/seg0.m4s" | "/hi/seg1.m4s" => {
+                        let mut body = if path.ends_with("init.mp4") {
+                            init_body.clone()
+                        } else if path.ends_with("seg0.m4s") {
+                            first.clone()
+                        } else {
+                            second.clone()
+                        };
+                        if path.ends_with("init.mp4") {
+                            if let Some(spec) = range {
+                                let start: usize =
+                                    spec.split('-').next().unwrap_or("0").parse().unwrap_or(0);
+                                body = init_body[start..start + init_len].to_vec();
+                            } else {
+                                body.truncate(init_len);
+                            }
+                        }
+                        ("200 OK", "video/mp4", body)
+                    }
+                    _ => ("404 Not Found", "text/plain", Vec::new()),
+                };
+                let head = format!(
+                    "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = socket.write_all(head.as_bytes()).await;
+                let _ = socket.write_all(&body).await;
+                let _ = socket.flush().await;
+            });
+        }
+    });
+
+    let dir = tempfile::tempdir().unwrap();
+    let url = format!("http://{addr}/master.m3u8");
+    let job = NativeDownload::start(spec(url, dir.path(), 1, 10 * 1024 * 1024));
+    let snapshot = wait_done(&job, 15).await;
+    let written = tokio::fs::read(dir.path().join("master.ts")).await.unwrap();
+    assert_eq!(written, expected);
+    assert_eq!(snapshot.downloaded_bytes as usize, expected.len());
+    assert!(snapshot.filename.ends_with(".ts"), "{}", snapshot.filename);
+}

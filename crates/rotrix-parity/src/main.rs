@@ -37,6 +37,16 @@ struct Cases {
     download_sources: Vec<String>,
     #[serde(rename = "sourceLists")]
     source_lists: Vec<Vec<String>>,
+    hls: Vec<MediaCase>,
+    dash: Vec<MediaCase>,
+}
+
+#[derive(Deserialize)]
+struct MediaCase {
+    #[allow(dead_code)]
+    name: String,
+    text: String,
+    url: String,
 }
 
 #[derive(Deserialize)]
@@ -145,6 +155,11 @@ struct Expected {
     download_sources: Vec<Value>,
     #[serde(rename = "sourceLists")]
     source_lists: Vec<Value>,
+    #[serde(rename = "hlsMaster")]
+    hls_master: Vec<Value>,
+    #[serde(rename = "hlsMedia")]
+    hls_media: Vec<Value>,
+    dash: Vec<Value>,
 }
 
 #[derive(Serialize)]
@@ -453,6 +468,48 @@ fn main() -> Result<(), Box<dyn Error>> {
                     )
                 })
                 .collect();
+            let hls_master: Vec<Value> = cases
+                .hls
+                .iter()
+                .map(
+                    |case| match rotrix_core::hls::parse_hls_master(&case.text, &case.url) {
+                        Ok((variant, audio)) => match audio {
+                            Some(audio) => serde_json::json!({
+                                "variantUrl": variant,
+                                "audioUrl": audio,
+                            }),
+                            None => serde_json::json!({ "variantUrl": variant }),
+                        },
+                        Err(error) => serde_json::json!({ "error": error.code.as_str() }),
+                    },
+                )
+                .collect();
+            let hls_media: Vec<Value> = cases
+                .hls
+                .iter()
+                .map(
+                    |case| match rotrix_core::hls::parse_hls_media(&case.text, &case.url) {
+                        Ok(plan) => serde_json::to_value(plan).unwrap_or(Value::Null),
+                        Err(error) => serde_json::json!({ "error": error.code.as_str() }),
+                    },
+                )
+                .collect();
+            let dash: Vec<Value> = cases
+                .dash
+                .iter()
+                .map(
+                    |case| match rotrix_core::dash::parse_dash(&case.text, &case.url) {
+                        Ok(plans) => match plans.audio {
+                            Some(audio) => serde_json::json!({
+                                "video": plans.video,
+                                "audio": audio,
+                            }),
+                            None => serde_json::json!({ "video": plans.video }),
+                        },
+                        Err(error) => serde_json::json!({ "error": error.code.as_str() }),
+                    },
+                )
+                .collect();
             let download_sources: Vec<Value> = cases
                 .download_sources
                 .iter()
@@ -535,6 +592,9 @@ fn main() -> Result<(), Box<dyn Error>> {
                 media_youtube,
                 download_sources,
                 source_lists,
+                hls_master,
+                hls_media,
+                dash,
             };
             std::fs::write(out_path, serde_json::to_string(&expected)?)?;
             Ok(())

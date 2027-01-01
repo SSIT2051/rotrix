@@ -309,8 +309,14 @@ async fn run_job(
     state.store(JobState::Running as u8, Ordering::Relaxed);
 
     let probe = probe_resource(&ctx).await?;
-    *ctx.filename.lock().unwrap() = probe.filename.clone();
-    let final_path = ctx.spec.save_dir.join(&probe.filename);
+    let hls = is_hls_source(&probe.url, probe.content_type.as_deref());
+    let filename = if hls {
+        hls_output_name(&probe.filename)
+    } else {
+        probe.filename.clone()
+    };
+    *ctx.filename.lock().unwrap() = filename.clone();
+    let final_path = ctx.spec.save_dir.join(&filename);
     let partial_path = PathBuf::from(format!(
         "{}{}",
         final_path.to_string_lossy(),
@@ -330,6 +336,20 @@ async fn run_job(
         .unwrap_or(0);
     ctx.downloaded
         .store(existing.min(probe.total_bytes), Ordering::Relaxed);
+
+    if hls {
+        download_hls(&mut ctx, &probe.url, &partial_path).await?;
+        let written = tokio::fs::metadata(&partial_path)
+            .await
+            .map(|meta| meta.len())
+            .unwrap_or(0);
+        ctx.downloaded.store(written, Ordering::Relaxed);
+        ctx.total.store(written, Ordering::Relaxed);
+        ctx.checkpoint().await?;
+        tokio::fs::rename(&partial_path, &final_path).await?;
+        ctx.connections.store(0, Ordering::Relaxed);
+        return Ok(());
+    }
 
     let plan = plan_segments(
         &probe,
@@ -360,6 +380,7 @@ struct Probe {
     filename: String,
     total_bytes: u64,
     accept_ranges: bool,
+    content_type: Option<String>,
 }
 
 fn filename_from_disposition(value: &str) -> Option<String> {
@@ -441,6 +462,103 @@ fn filename_from_url(url: &str) -> Option<String> {
     }
 }
 
+fn is_hls_source(url: &str, content_type: Option<&str>) -> bool {
+    let path = url
+        .split(['?', '#'])
+        .next()
+        .unwrap_or(url)
+        .to_ascii_lowercase();
+    if path.ends_with(".m3u8") || path.ends_with(".m3u") {
+        return true;
+    }
+    content_type
+        .is_some_and(|value| value.contains("mpegurl") || value.contains("vnd.apple.mpegurl"))
+}
+
+/// Manifests become media files: fMP4 becomes `.mp4`, TS playlists `.ts`.
+fn hls_output_name(name: &str) -> String {
+    let lower = name.to_ascii_lowercase();
+    match lower.rsplit_once('.') {
+        Some((stem, "m3u8")) | Some((stem, "m3u")) => format!("{stem}.ts"),
+        _ => name.to_string(),
+    }
+}
+
+async fn fetch_text(ctx: &JobContext, url: &str) -> Result<String, JobError> {
+    let response = ctx.client.get(url).send().await?;
+    let status = response.status();
+    if !status.is_success() {
+        return Err(JobError::Other(format!("{url}: HTTP {status}")));
+    }
+    Ok(response.text().await?)
+}
+
+async fn fetch_bytes(
+    ctx: &JobContext,
+    url: &str,
+    range: Option<(u64, u64)>,
+) -> Result<Vec<u8>, JobError> {
+    let mut request = ctx.client.get(url);
+    if let Some((offset, length)) = range {
+        request = request.header(RANGE, format!("bytes={offset}-{}", offset + length - 1));
+    }
+    let response = request.send().await?;
+    let status = response.status();
+    if !status.is_success() {
+        return Err(JobError::Other(format!("{url}: HTTP {status}")));
+    }
+    Ok(response.bytes().await?.to_vec())
+}
+
+/// Stream an HLS manifest into one file: init segment first, then every media
+/// part in plan order. AES-128 playlists are refused; yt-dlp handles those.
+async fn download_hls(
+    ctx: &mut JobContext,
+    manifest_url: &str,
+    partial_path: &Path,
+) -> Result<(), JobError> {
+    let first = fetch_text(ctx, manifest_url).await?;
+    let (media_url, media_text) = if first.contains("#EXT-X-STREAM-INF") {
+        let (variant, _audio) = crate::hls::parse_hls_master(&first, manifest_url)
+            .map_err(|error| JobError::Other(error.to_string()))?;
+        let text = fetch_text(ctx, &variant).await?;
+        (variant, text)
+    } else {
+        (manifest_url.to_string(), first)
+    };
+    let plan = crate::hls::parse_hls_media(&media_text, &media_url)
+        .map_err(|error| JobError::Other(error.to_string()))?;
+    if plan.segments.iter().any(|part| part.key.is_some()) {
+        return Err(JobError::Other(
+            "AES-128 HLS needs the yt-dlp engine".to_string(),
+        ));
+    }
+    let mut file = File::create(partial_path).await?;
+    if let Some(init) = plan.init.as_ref() {
+        let range = init.byte_range.map(|range| (range.offset, range.length));
+        let bytes = fetch_bytes(ctx, &init.url, range).await?;
+        file.write_all(&bytes).await?;
+        ctx.downloaded
+            .fetch_add(bytes.len() as u64, Ordering::Relaxed);
+        ctx.total.fetch_add(bytes.len() as u64, Ordering::Relaxed);
+        ctx.throttle(bytes.len() as u64).await;
+    }
+    for part in &plan.segments {
+        if ctx.is_removed() {
+            return Err(JobError::Removed);
+        }
+        let range = part.byte_range.map(|range| (range.offset, range.length));
+        let bytes = fetch_bytes(ctx, &part.url, range).await?;
+        file.write_all(&bytes).await?;
+        ctx.downloaded
+            .fetch_add(bytes.len() as u64, Ordering::Relaxed);
+        ctx.total.fetch_add(bytes.len() as u64, Ordering::Relaxed);
+        ctx.throttle(bytes.len() as u64).await;
+    }
+    file.flush().await?;
+    Ok(())
+}
+
 async fn probe_resource(ctx: &JobContext) -> Result<Probe, JobError> {
     let mut last_error = String::from("no usable uri");
     for uri in ctx.spec.uris.iter().filter(|u| is_http_uri(u)) {
@@ -499,11 +617,16 @@ async fn probe_resource(ctx: &JobContext) -> Result<Probe, JobError> {
                 })
                 .or_else(|| filename_from_url(uri))
                 .unwrap_or_else(|| format!("{}.bin", ctx.spec.id));
+            let content_type = headers
+                .get(reqwest::header::CONTENT_TYPE)
+                .and_then(|v| v.to_str().ok())
+                .map(|v| v.to_ascii_lowercase());
             return Ok(Probe {
                 url: uri.to_string(),
                 filename,
                 total_bytes,
                 accept_ranges,
+                content_type,
             });
         }
     }
@@ -778,6 +901,7 @@ mod tests {
             filename: "a".into(),
             total_bytes: 1000,
             accept_ranges: true,
+            content_type: None,
         };
         let plan = plan_segments(&probe, 0, 4, 100);
         assert_eq!(plan.len(), 4);

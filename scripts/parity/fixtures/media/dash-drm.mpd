@@ -1,0 +1,7 @@
+<?xml version="1.0"?>
+<MPD type="static" xmlns="urn:mpeg:dash:schema:mpd:2011">
+ <Period><AdaptationSet mimeType="video/mp4">
+  <ContentProtection schemeIdUri="urn:uuid:edef8ba9-79d6-4ace-a3c8-27dcd51d21ed"/>
+  <Representation id="v" bandwidth="1000000" baseURL="v.mp4"/>
+ </AdaptationSet></Period>
+</MPD>

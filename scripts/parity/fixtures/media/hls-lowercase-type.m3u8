@@ -1,0 +1,5 @@
+#EXTM3U
+#ext-x-playlist-type:VOD
+#EXTINF:6.0,
+seg0.ts
+#EXT-X-ENDLIST

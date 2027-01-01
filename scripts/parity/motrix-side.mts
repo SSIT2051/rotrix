@@ -6,7 +6,7 @@
 //!
 //! Usage: tsx --tsconfig "$MOTRIX_DIR/tsconfig.json" scripts/parity/motrix-side.mts <out-dir>
 
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
@@ -28,6 +28,8 @@ const trayPolicyMod = await load('src/main/platform/desktop-background-policy.ts
 const mediaUrlMod = await load('src/shared/lib/media-url.ts')
 const downloadSourceMod = await load('src/shared/lib/download-source.ts')
 const sourceAdmissionMod = await load('src/core/task/source-admission.ts')
+const hlsMod = await load('src/core/media/hls-parser.ts')
+const dashMod = await load('src/core/media/dash-parser.ts')
 const commands = (await load('src/shared/protocol/commands.ts')).Commands
 const queries = (await load('src/shared/protocol/queries.ts')).Queries
 const events = (await load('src/shared/protocol/events.ts')).Events
@@ -576,6 +578,52 @@ const sourceLists = [
   ['ftp://a/f.bin', 'ftps://b/f.bin'],
   ['https://a/f.bin', 'https://a/f.bin?a=1'],
 ]
+
+const mediaFixtureDir = path.join(import.meta.dirname, 'fixtures', 'media')
+const mediaFixtures = readdirSync(mediaFixtureDir).sort()
+const hlsFixtures = mediaFixtures.filter((name) => name.endsWith('.m3u8'))
+const dashFixtures = mediaFixtures.filter((name) => name.endsWith('.mpd'))
+const HLS_BASE = 'https://h.example/hi/index.m3u8'
+const DASH_BASE = 'https://cdn.example/streams/m.mpd'
+// Uint8Array IVs must travel as plain arrays so both sides serialise the same.
+const plain = (value: unknown): unknown =>
+  JSON.parse(JSON.stringify(value, (_key, item) => (item instanceof Uint8Array ? Array.from(item) : item)))
+
+const hlsCases = hlsFixtures.map((name) => ({
+  name,
+  text: readFileSync(path.join(mediaFixtureDir, name), 'utf8'),
+  url: HLS_BASE,
+}))
+const dashCases = dashFixtures.map((name) => ({
+  name,
+  text: readFileSync(path.join(mediaFixtureDir, name), 'utf8'),
+  url: DASH_BASE,
+}))
+
+caseFile.hls = hlsCases.map(({ name, text, url }) => ({ name, text, url }))
+caseFile.dash = dashCases.map(({ name, text, url }) => ({ name, text, url }))
+expected.hlsMaster = hlsCases.map(({ text, url }) => {
+  try {
+    return hlsMod.parseHlsMaster(text, url)
+  } catch (error) {
+    return { error: error.code ?? 'unknown' }
+  }
+})
+expected.hlsMedia = hlsCases.map(({ text, url }) => {
+  try {
+    return plain(hlsMod.parseHlsMedia(text, url))
+  } catch (error) {
+    return { error: error.code ?? 'unknown' }
+  }
+})
+expected.dash = dashCases.map(({ text, url }) => {
+  try {
+    const plans = dashMod.parseDash(text, url)
+    return plain(plans)
+  } catch (error) {
+    return { error: error.code ?? 'unknown' }
+  }
+})
 
 caseFile.downloadSources = downloadSources
 caseFile.sourceLists = sourceLists
