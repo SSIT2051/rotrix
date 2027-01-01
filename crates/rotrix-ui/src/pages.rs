@@ -572,6 +572,7 @@ pub fn page_body(data: &ViewData) -> impl IntoView {
         Page::Dashboard => dashboard_page(data).into_any(),
         Page::Downloads => downloads_page(data).into_any(),
         Page::Trackers => trackers_page(data).into_any(),
+        Page::Plugins => trackers_page(data).into_any(),
         Page::Notifications => notifications_page(data).into_any(),
         Page::Settings => settings_page(data).into_any(),
     }

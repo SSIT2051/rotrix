@@ -290,6 +290,10 @@ pub struct AppSettings {
     pub lightweight_mode: bool,
     /// `auto`, `light` or `dark`; names the artwork, not the panel background.
     pub tray_icon_color: String,
+    /// Tint of the sidebar glass: `auto` follows the system accent, otherwise
+    /// one of `gray`, `blue`, `violet`, `pink`, `orange`, `gold`, `green`,
+    /// `cyan`.
+    pub sidebar_color: String,
     pub warn_before_quit: bool,
     pub check_for_updates_on_launch: bool,
     pub update_channel: String,
@@ -326,6 +330,7 @@ impl Default for AppSettings {
             run_mode: 1,
             lightweight_mode: false,
             tray_icon_color: "auto".into(),
+            sidebar_color: "cyan".into(),
             warn_before_quit: true,
             check_for_updates_on_launch: true,
             update_channel: "stable".into(),

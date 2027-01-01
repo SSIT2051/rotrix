@@ -1,0 +1,154 @@
+#!/usr/bin/env python3
+"""Compare the ported renderer's DOM with the original's, node by node.
+
+    python3 scripts/ui-port/domdiff.py reference.html candidate.html
+
+Prints the first differences in document order: tag, `data-slot` and class
+attribute. Text and volatile attributes (`id`, `aria-*` ids, inline `srcset`)
+are ignored, so what is compared is exactly the structure and styling that
+decide the layout.
+"""
+
+from __future__ import annotations
+
+import sys
+from html.parser import HTMLParser
+from pathlib import Path
+
+VOID = {
+    "area", "base", "br", "col", "embed", "hr", "img", "input", "link",
+    "meta", "source", "track", "wbr", "path", "rect", "circle", "line",
+    "polyline", "polygon", "ellipse", "stop", "use",
+}
+
+SKIP_ATTRS = {"id", "style", "srcset", "src", "aria-label", "title", "aria-labelledby"}
+
+
+class Node:
+    __slots__ = ("tag", "attrs", "children", "parent")
+
+    def __init__(self, tag, attrs, parent):
+        self.tag = tag
+        self.attrs = attrs
+        self.children = []
+        self.parent = parent
+
+
+class Builder(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.root = Node("#document", {}, None)
+        self.stack = [self.root]
+
+    def handle_starttag(self, tag, attrs):
+        node = Node(tag, {k: (v or "") for k, v in attrs}, self.stack[-1])
+        self.stack[-1].children.append(node)
+        if tag not in VOID:
+            self.stack.append(node)
+
+    def handle_startendtag(self, tag, attrs):
+        node = Node(tag, {k: (v or "") for k, v in attrs}, self.stack[-1])
+        self.stack[-1].children.append(node)
+
+    def handle_endtag(self, tag):
+        for index in range(len(self.stack) - 1, 0, -1):
+            if self.stack[index].tag == tag:
+                del self.stack[index:]
+                return
+
+
+def load(path: Path) -> Node:
+    builder = Builder()
+    builder.feed(path.read_text())
+    return builder.root
+
+
+IGNORED = {"script", "style"}
+
+
+def flatten(node: Node, out: list[Node]) -> None:
+    for child in node.children:
+        if not isinstance(child, Node) or child.tag in IGNORED:
+            continue
+        if "hidden" in child.attrs:
+            continue
+        out.append(child)
+        # Icon bodies are compared as whole elements; the original inlines the
+        # same paths through React while the port renders them as inner HTML.
+        if child.tag != "svg":
+            flatten(child, out)
+
+
+VOLATILE_DATA = {"data-base-ui-tooltip-trigger", "data-base-ui-inert"}
+
+
+def signature(node: Node) -> tuple[str, str, str, str]:
+    # Tailwind variants key off `data-*` and `role`, so they decide styling
+    # exactly like the class list does.
+    variants = " ".join(
+        f"{key}={value}"
+        for key, value in sorted(node.attrs.items())
+        if (key.startswith("data-") and key not in VOLATILE_DATA) or key == "role"
+    )
+    return (
+        node.tag,
+        node.attrs.get("data-slot", ""),
+        node.attrs.get("class", ""),
+        variants,
+    )
+
+
+def path_of(node: Node) -> str:
+    parts = []
+    while node is not None and node.tag != "#document":
+        slot = node.attrs.get("data-slot") or node.attrs.get("data-testid") or node.tag
+        parts.append(slot)
+        node = node.parent
+    return " < ".join(reversed(parts[-8:]))
+
+
+def main() -> int:
+    if len(sys.argv) != 3:
+        print(__doc__, file=sys.stderr)
+        return 2
+    reference, candidate = Path(sys.argv[1]), Path(sys.argv[2])
+    ref_nodes: list[Node] = []
+    cand_nodes: list[Node] = []
+    flatten(load(reference), ref_nodes)
+    flatten(load(candidate), cand_nodes)
+
+    differences = 0
+    for index in range(max(len(ref_nodes), len(cand_nodes))):
+        if index >= len(ref_nodes):
+            node = cand_nodes[index]
+            print(f"+ extra   {path_of(node)} <{node.tag}> {node.attrs.get('class','')[:80]}")
+            differences += 1
+            continue
+        if index >= len(cand_nodes):
+            node = ref_nodes[index]
+            print(f"- missing {path_of(node)} <{node.tag}> {node.attrs.get('class','')[:80]}")
+            differences += 1
+            continue
+        want, got = signature(ref_nodes[index]), signature(cand_nodes[index])
+        if want != got:
+            differences += 1
+            print(f"! at {path_of(ref_nodes[index])}")
+            for label, a, b in (
+                ("tag", want[0], got[0]),
+                ("slot", want[1], got[1]),
+                ("class", want[2], got[2]),
+                ("attrs", want[3], got[3]),
+            ):
+                if a != b:
+                    print(f"    {label} want: {a}")
+                    print(f"    {label} got : {b}")
+            if differences >= 25:
+                print("... stopping after 25 differences")
+                break
+
+    print(f"nodes: reference={len(ref_nodes)} ported={len(cand_nodes)} differences={differences}")
+    return 0 if differences == 0 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

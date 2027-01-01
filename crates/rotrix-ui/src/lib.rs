@@ -1,3 +1,4 @@
+#![recursion_limit = "512"]
 //! Rotrix UI: server-rendered Leptos components.
 //!
 //! The renderer is Rust all the way down. Leptos renders the page on the server
@@ -7,6 +8,7 @@
 
 pub mod assets;
 pub mod icons;
+pub mod motrix;
 pub mod pages;
 
 use leptos::prelude::*;
@@ -19,6 +21,7 @@ pub enum Page {
     Dashboard,
     Downloads,
     Trackers,
+    Plugins,
     Notifications,
     Settings,
 }
@@ -29,6 +32,7 @@ impl Page {
             Page::Dashboard => "dashboard",
             Page::Downloads => "downloads",
             Page::Trackers => "trackers",
+            Page::Plugins => "plugins",
             Page::Notifications => "notifications",
             Page::Settings => "settings",
         }
@@ -39,6 +43,7 @@ impl Page {
             Page::Dashboard => "nav.dashboard",
             Page::Downloads => "nav.downloads",
             Page::Trackers => "nav.trackers",
+            Page::Plugins => "nav.plugins",
             Page::Notifications => "nav.notifications",
             Page::Settings => "nav.settings",
         }
@@ -49,6 +54,7 @@ impl Page {
             "" | "dashboard" => Some(Page::Dashboard),
             "downloads" => Some(Page::Downloads),
             "trackers" => Some(Page::Trackers),
+            "plugins" => Some(Page::Plugins),
             "notifications" => Some(Page::Notifications),
             "settings" => Some(Page::Settings),
             _ => None,
@@ -71,6 +77,9 @@ pub struct ViewData {
     pub search: String,
     pub boot_json: String,
     pub platform: String,
+    /// Raw data behind the dashboard tiles, gathered from the same query
+    /// handlers the renderer's RPC uses.
+    pub dashboard: serde_json::Value,
 }
 
 impl ViewData {
@@ -320,6 +329,7 @@ mod tests {
             search: String::new(),
             boot_json: "{}".into(),
             platform: "Linux".into(),
+            dashboard: serde_json::json!({}),
         }
     }
 

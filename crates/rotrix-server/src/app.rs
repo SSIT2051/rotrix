@@ -25,6 +25,9 @@ pub fn router(rotrix: Arc<Rotrix>, token: Option<String>) -> Router {
         .route("/assets/app.css", get(css))
         .route("/assets/app.js", get(js))
         .route("/assets/favicon.svg", get(favicon))
+        .route("/assets/motrix/{*path}", get(motrix_asset))
+        .route("/next", get(next_index))
+        .route("/next/{page}", get(next_page))
         .route("/rpc/auth/status", get(auth_status))
         .route("/rpc/command/{channel}", post(command))
         .route("/rpc/query/{channel}", post(query))
@@ -60,6 +63,7 @@ async fn view_data(
         rotrix_core::i18n::resolve_locale(&settings.app.language, &accept_language(headers));
     let tasks = manager.list_tasks(Some(&filter), None).await;
     let unit = rotrix_core::format::UnitSystem::resolve(&settings.app.byte_unit_system, &platform);
+    let dashboard = dashboard_data(state).await;
     let boot = json!({
         "theme": settings.app.theme,
         "locale": locale,
@@ -88,7 +92,37 @@ async fn view_data(
         search,
         boot_json: boot_script(&boot),
         platform,
+        dashboard,
     }
+}
+
+/// Everything the dashboard tiles read, gathered from the same handlers the
+/// renderer's RPC uses so the page and the live client can never disagree.
+async fn dashboard_data(state: &AppState) -> Value {
+    let call = |channel: &'static str, args: Value| async move {
+        match handle_query(state, channel, args).await {
+            Ok(value) => value,
+            Err(_) => Value::Null,
+        }
+    };
+    let stats = call(qry::GET_STATS, json!({})).await;
+    let transfer = call(qry::GET_TRANSFER_STATS, json!({})).await;
+    let limit = call(qry::GET_SPEED_LIMIT_STATE, json!({})).await;
+    let engine = call(qry::GET_ENGINE_STATUS, json!({})).await;
+    let history = call(qry::GET_SPEED_HISTORY, json!([{ "limit": 200 }])).await;
+    let tasks = state.rotrix.manager.list_tasks(None, None).await;
+    let count = |status: rotrix_core::model::TaskStatus| {
+        tasks.iter().filter(|task| task.status == status).count()
+    };
+    json!({
+        "stats": stats,
+        "transfer": transfer,
+        "speedLimit": limit,
+        "engine": engine,
+        "history": history,
+        "seeding": count(rotrix_core::model::TaskStatus::Seeding),
+        "paused": count(rotrix_core::model::TaskStatus::Paused),
+    })
 }
 
 fn accept_language(headers: &HeaderMap) -> String {
@@ -165,6 +199,36 @@ async fn version() -> Json<Value> {
 
 async fn locale_catalog(Path(locale): Path<String>) -> Json<Value> {
     Json(rotrix_core::i18n::locale_catalog(&locale))
+}
+
+/// The ported renderer, served beside the legacy one until every route has
+/// been moved over (`scripts/ui-port/README.md`).
+async fn next_index(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    let data = view_data(&state, Page::Dashboard, "all".into(), String::new(), &headers).await;
+    Html(rotrix_ui::motrix::render(&data)).into_response()
+}
+
+async fn next_page(
+    State(state): State<Arc<AppState>>,
+    Path(page): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    let Some(page) = Page::from_slug(&page) else {
+        return not_found().await;
+    };
+    let data = view_data(&state, page, "all".into(), String::new(), &headers).await;
+    Html(rotrix_ui::motrix::render(&data)).into_response()
+}
+
+async fn motrix_asset(Path(path): Path<String>) -> Response {
+    match assets::motrix(&path) {
+        Some((mime, bytes)) => (
+            [(header::CONTENT_TYPE, mime), (header::CACHE_CONTROL, "public, max-age=3600")],
+            bytes,
+        )
+            .into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
 }
 
 async fn css() -> Response {
