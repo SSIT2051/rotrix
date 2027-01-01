@@ -44,6 +44,11 @@ Windows and macOS.
 - `scripts/gate.sh` (fmt, clippy, tests, parity, recorded replay, rust-anything
   gate) is green, and GitHub CI is green on `rust`, `tray`, `parity`, `windows`
   and `macos`.
+- The published Linux tarball was downloaded again, its sha256 checked against
+  the published `.sha256`, and used: `rotrixd` booted (`"version":"0.2.0"`), a
+  1 MiB file was added through `rotrix add` and its sha256 matched the source.
+- This release ships four archives: Linux x86_64, Windows x86_64 and macOS on
+  both arm64 and x86_64.
 
 ### Still not ported
 
