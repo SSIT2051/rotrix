@@ -129,7 +129,13 @@ answers: the probe reports 211 channels, 0 `notPorted`, 0 unknown. BitTorrent ru
 on librqbit in-process, plugins/NAS/legacy-import/renderer supervision have real
 implementations, and yt-dlp/ffmpeg can be installed from the app.
 
-What is still not a line-by-line copy: plugin code is not executed, NAS pairing
+Plugin bundles now execute: each enabled plugin runs in its own QuickJS lane
+(`rquickjs`, the same engine family as Motrix's `quickjs-emscripten`) with
+permission-checked capabilities, and `beforeCreate` can rewrite a task before it
+is stored.
+
+What is still not a line-by-line copy: only the storage, metadata, commands and
+log capabilities are wired behind the permission checks, NAS pairing
 is stored but never handshakes with a real NAS, the UI is Leptos rather than
 Vue (no pixel comparison), the tray icon is missing, Windows binaries are
 cross-compiled but unexecuted, and macOS is not built. See

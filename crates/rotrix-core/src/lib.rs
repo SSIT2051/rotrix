@@ -28,6 +28,8 @@ pub mod nas;
 pub mod nat;
 pub mod native;
 pub mod platform;
+pub mod plugin_host;
+pub mod plugin_runtime;
 pub mod plugins;
 pub mod progress;
 pub mod protocol;

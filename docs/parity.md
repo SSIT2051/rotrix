@@ -41,6 +41,9 @@ restarts.
 
 ## Ported, but not yet diffed against the original
 
+- The four plugin hooks Motrix's own fixtures exercise (`tests/fixtures/plugins/*`):
+  the lane runs them and stages the same effects, but the fixture bundles were
+  not replayed side by side against `quickjs-emscripten`.
 - RPC response bodies beyond the 11 recorded cases. Shapes follow
   `src/shared/schemas/*`, but Motrix's Fastify handlers were never run side by
   side to compare field by field.
@@ -51,7 +54,7 @@ restarts.
 
 | Area | Motrix units | State |
 | --- | --- | --- |
-| Plugin execution | `src/core/plugin/*` | Manifests, contributions and the permission model are parsed and stored (`rotrix_core::plugins`); plugin code itself is not executed |
+| Plugin execution | `src/core/plugin/*` | Manifests, contributions and the permission model are parsed and stored (`rotrix_core::plugins`); `dist/plugin.js` runs in a QuickJS lane per plugin (`rotrix_core::plugin_host`) with permission-checked capabilities, hook effects and `beforeCreate` rewriting a task before it is stored (`rotrix_core::plugin_runtime`). Capabilities beyond storage, metadata, commands and log (http, fs, ffmpeg, crypto, notify, config, i18n) are gated but answer `permission_denied` until their hosts are ported |
 | NAS pairing | `src/server/*` | Package settings, validation and revisioning are stored (`rotrix_core::nas`); no pairing handshake against a real NAS |
 | Media grabbing | `src/main/media/*` | yt-dlp and ffmpeg are detected and installed from their release feeds; no site-specific grabber UI |
 | Electron renderer components | `src/renderer/**` | Replaced by Leptos pages, not a component-by-component port |

@@ -157,6 +157,7 @@ pub struct TaskManager {
     global_limit: Arc<AtomicU64>,
     data_dir: PathBuf,
     task_store: TaskStore,
+    plugins: Arc<crate::plugin_runtime::PluginRuntime>,
 }
 
 impl TaskManager {
@@ -196,6 +197,10 @@ impl TaskManager {
         } else {
             None
         };
+        let plugins = Arc::new(crate::plugin_runtime::PluginRuntime::new(
+            crate::plugin_host::PluginLimits::default(),
+        ));
+        plugins.load(&data_dir);
         let task_store = TaskStore::in_data_dir(&data_dir);
         let restored = restore_tasks(task_store.load());
         let order: Vec<String> = restored.iter().map(|task| task.id.clone()).collect();
@@ -223,7 +228,28 @@ impl TaskManager {
             global_limit,
             data_dir,
             task_store,
+            plugins,
         })
+    }
+
+    pub fn plugins(&self) -> &Arc<crate::plugin_runtime::PluginRuntime> {
+        &self.plugins
+    }
+
+    /// Run the `beforeCreate` hook chain off the async runtime: each plugin lane
+    /// is a blocking QuickJS thread.
+    pub async fn run_before_create(&self, task: &Task) -> Vec<crate::plugin_runtime::PluginEffect> {
+        let plugins = self.plugins.clone();
+        let payload = crate::plugin_runtime::before_create_payload(task);
+        tokio::task::spawn_blocking(move || {
+            plugins.run_hook(
+                crate::plugin_host::HookName::BeforeCreate,
+                &payload,
+                &serde_json::Map::new(),
+            )
+        })
+        .await
+        .unwrap_or_default()
     }
 
     pub fn events(&self) -> &EventBus {
@@ -393,6 +419,21 @@ impl TaskManager {
         let mut task = Task::new(id.clone(), id.clone(), uris, save_dir, name);
         task.category = options.category;
         task.filename = options.filename.unwrap_or_else(|| task.name.clone());
+
+        // Pre-hooks may rewrite the task before it exists, so the chain runs
+        // here and the merged patch lands on the task the renderer sees.
+        let effects = self.run_before_create(&task).await;
+        let patch = crate::plugin_runtime::merged_patch(&effects);
+        if let Some(serde_json::Value::String(filename)) = patch.get("filename") {
+            if !filename.trim().is_empty() {
+                task.filename = filename.clone();
+            }
+        }
+        if let Some(serde_json::Value::String(save_dir)) = patch.get("saveDir") {
+            if !save_dir.trim().is_empty() {
+                task.save_dir = save_dir.clone();
+            }
+        }
 
         {
             let mut state = self.state.lock().await;
