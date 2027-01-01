@@ -740,6 +740,18 @@ pub async fn handle_query(state: &AppState, channel: &str, args: Value) -> ApiRe
             }))
         }
         qry::GET_SYSTEM_PROXY => Ok(json!({ "mode": "none" })),
+        // Plugins are not part of Rotrix, so the marketplace registry never
+        // fetches and nothing contributes a command, hook or configuration.
+        qry::GET_REGISTRY_STATUS => Ok(json!({
+            "cached": false,
+            "lastSuccessAt": null,
+            "error": null
+        })),
+        qry::GET_CONTRIBUTION_INDEX => Ok(json!({
+            "commands": [],
+            "hooks": [],
+            "configurations": []
+        })),
         qry::GET_PORTABLE_MODE => Ok(json!(false)),
         qry::GET_DIRECTORY_PREFERENCES => Ok(json!({
             "ok": true,

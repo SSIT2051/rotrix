@@ -144,6 +144,32 @@ async fn rpc_download_roundtrip_and_unknown_channel() {
 }
 
 #[tokio::test]
+async fn the_plugin_free_build_still_answers_the_registry_channels() {
+    let server = spawn(None).await;
+    let (status, registry) = post(
+        &server,
+        "/rpc/query/query:getRegistryStatus",
+        json!({ "args": [{}] }),
+    )
+    .await;
+    assert_eq!(status, 200);
+    assert_eq!(registry["cached"], false);
+    assert!(registry["lastSuccessAt"].is_null());
+    assert!(registry["error"].is_null());
+
+    let (status, index) = post(
+        &server,
+        "/rpc/query/query:getContributionIndex",
+        json!({ "args": [{}] }),
+    )
+    .await;
+    assert_eq!(status, 200);
+    assert_eq!(index["commands"].as_array().unwrap().len(), 0);
+    assert_eq!(index["hooks"].as_array().unwrap().len(), 0);
+    assert_eq!(index["configurations"].as_array().unwrap().len(), 0);
+}
+
+#[tokio::test]
 async fn token_guards_rpc_but_not_the_ui() {
     let server = spawn(Some("s3cret")).await;
     let anon = reqwest::Client::new()
