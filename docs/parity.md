@@ -122,7 +122,7 @@ Every channel below does real work rather than answering `501`:
 
 ## Verified in the latest pass
 
-- `scripts/parity/run.sh`: 7,584 cases, all equal — 132 format ×3 functions, 768
+- `scripts/parity/run.sh`: 7,753 cases, all equal — 132 format ×3 functions, 768
   schedule windows, 1,944 effective-limit combinations, 3,920 media-progress
   task snapshots (`getDownloadProgress`, `getStageProgress`,
   `isMediaProcessing`, `getMediaPhaseLabel`, `getOutputSize`,
@@ -134,7 +134,7 @@ Every channel below does real work rather than answering `501`:
   cases; recording has no drift. Replay runs with `ROTRIX_ACCENT_COLOR` set,
   because `query:getSystemAccentColor` answers with the machine's setting
   otherwise.
-- `cargo test --workspace`: 129 tests, including a test that runs the desktop
+- `cargo test --workspace`: 211 tests, including a test that runs the desktop
   binary and fetches the dashboard from it, torrent creation checked against
   librqbit's info hash, and a librqbit session that adds a torrent with a
   tracker plan attached.

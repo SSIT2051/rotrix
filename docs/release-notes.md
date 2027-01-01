@@ -37,7 +37,7 @@ Windows and macOS.
 ### Verification for this release
 
 - Unit and integration tests: `cargo test --workspace` (211 tests).
-- Contract parity: 7,272 cases diffed against Motrix's own TypeScript, including
+- Contract parity: 7,753 cases diffed against Motrix's own TypeScript, including
   102 download-source URLs, 12 mirror lists, 20 HLS playlists through both
   readers and 15 DASH manifests.
 - 334 recorded HTTP cases replay with no drift.
