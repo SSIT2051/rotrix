@@ -25,7 +25,10 @@ pub const FFMPEG_ABORTED: &str = "plugin.ffmpeg.aborted";
 pub const FFMPEG_PROBE_TIMEOUT: &str = "plugin.ffmpeg.probe_timeout";
 
 const MAX_TIMEOUT_MS: u64 = 60 * 60 * 1_000;
+#[cfg(unix)]
 const SIGKILL_GRACE: Duration = Duration::from_secs(5);
+/// How long the last stderr line may take to arrive after the child is gone.
+const DRAIN_GRACE: Duration = Duration::from_millis(750);
 const PROBE_TIMEOUT: Duration = Duration::from_secs(30);
 const PROBE_STDERR_CAP: usize = 1 << 20;
 
@@ -232,6 +235,7 @@ impl FfmpegHost {
         let mut child = command.spawn().map_err(|error| spawn_error(&error))?;
 
         let (sender, receiver) = mpsc::channel();
+        let (drained, drained_rx) = mpsc::channel::<()>();
         let reader = child.stderr.take().map(|stream| {
             std::thread::spawn(move || {
                 for line in BufReader::new(stream).lines().map_while(Result::ok) {
@@ -239,6 +243,7 @@ impl FfmpegHost {
                         let _ = sender.send(progress);
                     }
                 }
+                let _ = drained.send(());
             })
         });
 
@@ -259,9 +264,10 @@ impl FfmpegHost {
                 Err(error) => break Err(spawn_error(&error)),
             }
         };
-        if let Some(reader) = reader {
-            let _ = reader.join();
-        }
+        // A killed run can leave a survivor holding the pipe open, so wait for
+        // the last progress line only briefly and then let the thread go.
+        let _ = drained_rx.recv_timeout(DRAIN_GRACE);
+        drop(reader);
         let progress: Vec<FfmpegProgress> = receiver.try_iter().collect();
         let status = status?;
         if !status.success() {
@@ -370,33 +376,45 @@ fn spawn_error(error: &std::io::Error) -> CapabilityError {
 /// pipe closes promptly.
 fn terminate(child: &mut Child) {
     let pid = child.id();
-    signal_group(pid, "-TERM");
-    let deadline = Instant::now() + SIGKILL_GRACE;
-    while Instant::now() < deadline {
-        match child.try_wait() {
-            Ok(Some(_)) => return,
-            Ok(None) => std::thread::sleep(Duration::from_millis(20)),
-            Err(_) => return,
+    #[cfg(unix)]
+    {
+        signal_group(pid, libc::SIGTERM);
+        if wait_grace(child, SIGKILL_GRACE) {
+            return;
         }
+        signal_group(pid, libc::SIGKILL);
     }
-    signal_group(pid, "-KILL");
+    #[cfg(not(unix))]
+    let _ = pid;
     let _ = child.kill();
     let _ = child.wait();
 }
 
+/// Poll for the child to go, up to `grace`.
 #[cfg(unix)]
-fn signal_group(pid: u32, signal: &str) {
-    let _ = Command::new("kill")
-        .arg(signal)
-        .arg(format!("-{pid}"))
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status();
+fn wait_grace(child: &mut Child, grace: Duration) -> bool {
+    let deadline = Instant::now() + grace;
+    while Instant::now() < deadline {
+        match child.try_wait() {
+            Ok(Some(_)) => return true,
+            Ok(None) => std::thread::sleep(Duration::from_millis(20)),
+            Err(_) => return true,
+        }
+    }
+    false
+}
+
+#[cfg(unix)]
+fn signal_group(pid: u32, signal: i32) {
+    // The child leads its own group, so the negative pid reaches everything it
+    // spawned, including a grandchild that outlives it.
+    unsafe {
+        libc::kill(-(pid as libc::pid_t), signal);
+    }
 }
 
 #[cfg(not(unix))]
-fn signal_group(_pid: u32, _signal: &str) {}
+fn signal_group(_pid: u32, _signal: i32) {}
 
 fn sanitized_env() -> Vec<(String, String)> {
     std::env::vars()
@@ -591,6 +609,7 @@ mod tests {
 
     #[test]
     fn a_protocol_url_and_an_option_are_not_local_paths() {
+        let local = std::env::temp_dir().join("movie.mp4");
         assert!(forbidden_path_syntax("-i"));
         assert!(forbidden_path_syntax("http://example.com/a.mp4"));
         assert!(forbidden_path_syntax("concat:a.mp4|b.mp4"));
@@ -604,61 +623,41 @@ mod tests {
                 .as_deref(),
             Some(FFMPEG_INVALID_PATH)
         );
-        assert!(assert_safe_local_path(Path::new("/tmp/movie.mp4"), "probe input").is_ok());
+        assert!(assert_safe_local_path(&local, "probe input").is_ok());
     }
 
     #[test]
     fn a_codec_outside_the_allowlist_is_refused() {
+        let input = std::env::temp_dir().join("in.mp4");
+        let output = std::env::temp_dir().join("out.mp4");
         let host = FfmpegHost::new(FfmpegDetection {
             available: true,
-            binary_path: Some(PathBuf::from("/bin/false")),
+            binary_path: Some(PathBuf::from(binary_name())),
         });
         let error = host
-            .transcode(
-                Path::new("/tmp/in.mp4"),
-                Path::new("/tmp/out.mp4"),
-                Some("h264_nvenc"),
-                None,
-                None,
-                0,
-            )
+            .transcode(&input, &output, Some("h264_nvenc"), None, None, 0)
             .unwrap_err();
         assert_eq!(error.code.as_deref(), Some(FFMPEG_INVALID_CODEC));
         let error = host
-            .extract_audio(
-                Path::new("/tmp/in.mp4"),
-                Path::new("/tmp/out.mp3"),
-                None,
-                None,
-                0,
-            )
+            .transcode(&input, &output, None, Some("vorbis"), None, 0)
             .unwrap_err();
-        // `/bin/false` exists but exits 1, so the run reaches the exit check.
-        assert_eq!(error.code.as_deref(), Some(FFMPEG_EXIT_NONZERO));
+        assert_eq!(error.code.as_deref(), Some(FFMPEG_INVALID_CODEC));
     }
 
     #[test]
     fn an_undetected_binary_reports_unavailable() {
+        let input = std::env::temp_dir().join("in.mp4");
+        let output = std::env::temp_dir().join("out.mp4");
         let host = FfmpegHost::default();
         assert_eq!(
-            host.probe(Path::new("/tmp/in.mp4"))
-                .unwrap_err()
-                .code
-                .as_deref(),
+            host.probe(&input).unwrap_err().code.as_deref(),
             Some(CAPABILITY_UNAVAILABLE)
         );
         assert_eq!(
-            host.transcode(
-                Path::new("/tmp/in.mp4"),
-                Path::new("/tmp/out.mp4"),
-                None,
-                None,
-                None,
-                0
-            )
-            .unwrap_err()
-            .code
-            .as_deref(),
+            host.transcode(&input, &output, None, None, None, 0)
+                .unwrap_err()
+                .code
+                .as_deref(),
             Some(CAPABILITY_UNAVAILABLE)
         );
     }
