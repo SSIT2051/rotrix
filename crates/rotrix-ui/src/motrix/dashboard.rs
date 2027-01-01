@@ -57,17 +57,28 @@ fn text<'a>(value: &'a Value, key: &str) -> &'a str {
     value.get(key).and_then(Value::as_str).unwrap_or("")
 }
 
-/// One dashboard tile: the outer `<section>` plus the card chrome it shares.
-fn tile(
-    id: &str,
-    column: &str,
-    row: &str,
+/// The parts of a tile the caller varies; everything else is shared chrome.
+struct Tile {
+    id: &'static str,
+    column: &'static str,
+    row: &'static str,
     label: String,
     action: Option<AnyView>,
     card_class: &'static str,
     content_class: &'static str,
-    content: AnyView,
-) -> impl IntoView {
+}
+
+/// One dashboard tile: the outer `<section>` plus the card chrome it shares.
+fn tile(tile: Tile, content: AnyView) -> impl IntoView {
+    let Tile {
+        id,
+        column,
+        row,
+        label,
+        action,
+        card_class,
+        content_class,
+    } = tile;
     let grid = format!("--dashboard-grid-column: {column}; --dashboard-grid-row: {row};");
     view! {
         <section
@@ -118,7 +129,11 @@ fn engine_tile(data: &ViewData) -> impl IntoView + use<> {
         "failed" | "disconnected" => ("failed", "Failed", "bg-red-500"),
         _ => ("stopped", "Stopped", "bg-muted-foreground/40"),
     };
-    let label = t(data, &format!("panel.dashboard.engine.state.{state_key}"), fallback);
+    let label = t(
+        data,
+        &format!("panel.dashboard.engine.state.{state_key}"),
+        fallback,
+    );
     let label = label.as_str();
     // The original only prints the engine version for an aria2 backend; other
     // backends render the placeholder.
@@ -157,13 +172,15 @@ fn engine_tile(data: &ViewData) -> impl IntoView + use<> {
     }
     .into_any();
     tile(
-        "engine",
-        "1 / span 1",
-        "1 / span 1",
-        t(data, "panel.dashboard.engine.title", "Engine"),
-        Some(action),
-        classes::SIDEBAR_INSET_CARD,
-        classes::CARD_CARD_CONTENT,
+        Tile {
+            id: "engine",
+            column: "1 / span 1",
+            row: "1 / span 1",
+            label: t(data, "panel.dashboard.engine.title", "Engine"),
+            action: Some(action),
+            card_class: classes::SIDEBAR_INSET_CARD,
+            content_class: classes::CARD_CARD_CONTENT,
+        },
         content,
     )
 }
@@ -175,12 +192,24 @@ const MODES: [(&str, &str, &str, &str); 3] = [
 ];
 
 fn speed_limit_tile(data: &ViewData) -> impl IntoView + use<> {
-    let limit = data.dashboard.get("speedLimit").cloned().unwrap_or(Value::Null);
+    let limit = data
+        .dashboard
+        .get("speedLimit")
+        .cloned()
+        .unwrap_or(Value::Null);
     let turtle = text(&limit, "turtle").to_string();
     let mode = MODES.iter().find(|(id, _, _, _)| *id == turtle);
     let active_label = match mode {
-        Some((id, _, _, fallback)) => t(data, &format!("panel.dashboard.speedLimit.turtle.{id}"), fallback),
-        None => t(data, "panel.dashboard.speedLimit.turtle.off", "Standard mode"),
+        Some((id, _, _, fallback)) => t(
+            data,
+            &format!("panel.dashboard.speedLimit.turtle.{id}"),
+            fallback,
+        ),
+        None => t(
+            data,
+            "panel.dashboard.speedLimit.turtle.off",
+            "Standard mode",
+        ),
     };
     let action = view! {
         <a
@@ -202,7 +231,11 @@ fn speed_limit_tile(data: &ViewData) -> impl IntoView + use<> {
         .iter()
         .map(|(id, aria, image, _)| {
             let active = *id == turtle;
-            let aria = t(data, &format!("panel.dashboard.speedLimit.turtle.{id}"), aria);
+            let aria = t(
+                data,
+                &format!("panel.dashboard.speedLimit.turtle.{id}"),
+                aria,
+            );
             let button_class = if active {
                 classes::CARD_CONTENT_TOOLTIP_TRIGGER
             } else {
@@ -244,13 +277,15 @@ fn speed_limit_tile(data: &ViewData) -> impl IntoView + use<> {
     }
     .into_any();
     tile(
-        "speedLimit",
-        "2 / span 1",
-        "1 / span 1",
-        t(data, "panel.dashboard.speedLimit.title", "Speed Limit"),
-        Some(action),
-        classes::SIDEBAR_INSET_CARD,
-        classes::CARD_CARD_CONTENT,
+        Tile {
+            id: "speedLimit",
+            column: "2 / span 1",
+            row: "1 / span 1",
+            label: t(data, "panel.dashboard.speedLimit.title", "Speed Limit"),
+            action: Some(action),
+            card_class: classes::SIDEBAR_INSET_CARD,
+            content_class: classes::CARD_CARD_CONTENT,
+        },
         content,
     )
 }
@@ -258,11 +293,11 @@ fn speed_limit_tile(data: &ViewData) -> impl IntoView + use<> {
 /// The Up/Down tiles share their markup; only the chart colour differs.
 fn speed_tile(
     data: &ViewData,
-    id: &str,
+    id: &'static str,
     label: &str,
-    column: &str,
+    column: &'static str,
     speed: u64,
-    chart: &str,
+    chart: &'static str,
 ) -> impl IntoView + use<> {
     let label = label.to_string();
     let unit = crate::unit_system(&data.settings.app.byte_unit_system, &data.platform);
@@ -315,13 +350,15 @@ fn speed_tile(
     }
     .into_any();
     tile(
-        id,
-        column,
-        "1 / span 1",
-        label,
-        None,
-        "rounded-xl border bg-card text-card-foreground dashboard-tile flex min-h-0 flex-col overflow-hidden shadow-md/5 border-none proportional-nums gap-0 p-4 relative pb-0",
-        classes::CARD_CARD_CONTENT__2,
+        Tile {
+            id,
+            column,
+            row: "1 / span 1",
+            label,
+            action: None,
+            card_class: "rounded-xl border bg-card text-card-foreground dashboard-tile flex min-h-0 flex-col overflow-hidden shadow-md/5 border-none proportional-nums gap-0 p-4 relative pb-0",
+            content_class: classes::CARD_CARD_CONTENT__2,
+        },
         content,
     )
 }
@@ -338,20 +375,29 @@ fn active_tile(data: &ViewData) -> impl IntoView + use<> {
     };
     let dot_class = format!("status-dot inline-block size-2.5 shrink-0 rounded-full {dot}");
     let breakdown = [
-        (t(data, "panel.dashboard.active.downloading", "Downloading"), active),
-        (t(data, "panel.dashboard.active.waiting", "Waiting"), waiting),
-        (t(data, "panel.dashboard.active.seeding", "Seeding"), seeding),
+        (
+            t(data, "panel.dashboard.active.downloading", "Downloading"),
+            active,
+        ),
+        (
+            t(data, "panel.dashboard.active.waiting", "Waiting"),
+            waiting,
+        ),
+        (
+            t(data, "panel.dashboard.active.seeding", "Seeding"),
+            seeding,
+        ),
     ]
-        .into_iter()
-        .map(|(label, value)| {
-            view! {
-                <div class=classes::CARD_CONTENT_DIV__9>
-                    <span class=classes::CARD_CONTENT_SPAN__2>{value}</span>
-                    <span class=classes::CARD_CONTENT_SPAN__3>{label}</span>
-                </div>
-            }
-        })
-        .collect_view();
+    .into_iter()
+    .map(|(label, value)| {
+        view! {
+            <div class=classes::CARD_CONTENT_DIV__9>
+                <span class=classes::CARD_CONTENT_SPAN__2>{value}</span>
+                <span class=classes::CARD_CONTENT_SPAN__3>{label}</span>
+            </div>
+        }
+    })
+    .collect_view();
     let action = view! {
         <span data-slot="status-dot" class=dot_class aria-hidden="true"></span>
     }
@@ -372,20 +418,26 @@ fn active_tile(data: &ViewData) -> impl IntoView + use<> {
     }
     .into_any();
     tile(
-        "active",
-        "1 / span 2",
-        "2 / span 1",
-        t(data, "panel.dashboard.active.title", "Active Tasks"),
-        Some(action),
-        classes::SIDEBAR_INSET_CARD,
-        classes::CARD_CARD_CONTENT,
+        Tile {
+            id: "active",
+            column: "1 / span 2",
+            row: "2 / span 1",
+            label: t(data, "panel.dashboard.active.title", "Active Tasks"),
+            action: Some(action),
+            card_class: classes::SIDEBAR_INSET_CARD,
+            content_class: classes::CARD_CARD_CONTENT,
+        },
         content,
     )
 }
 
 fn transfer_tile(data: &ViewData) -> impl IntoView + use<> {
     let unit = crate::unit_system(&data.settings.app.byte_unit_system, &data.platform);
-    let transfer = data.dashboard.get("transfer").cloned().unwrap_or(Value::Null);
+    let transfer = data
+        .dashboard
+        .get("transfer")
+        .cloned()
+        .unwrap_or(Value::Null);
     let today = transfer.get("today").cloned().unwrap_or(Value::Null);
     let all = transfer.get("allTime").cloned().unwrap_or(Value::Null);
     let down = number(&today, "downloadBytes");
@@ -395,11 +447,7 @@ fn transfer_tile(data: &ViewData) -> impl IntoView + use<> {
     let down_kpi = Kpi::bytes(down, unit, 2, false);
     let _ = all;
     let aria = format!("Today transfer total: {}", total.title());
-    let download_share = if down + up == 0 {
-        100
-    } else {
-        down * 100 / (down + up)
-    };
+    let download_share = (down * 100).checked_div(down + up).unwrap_or(100);
     let segments = if up == 0 {
         view! {
             <div
@@ -488,13 +536,15 @@ fn transfer_tile(data: &ViewData) -> impl IntoView + use<> {
     }
     .into_any();
     tile(
-        "transfer",
-        "3 / span 2",
-        "2 / span 1",
-        t(data, "panel.dashboard.transfer.title", "Transfer"),
-        Some(action),
-        classes::SIDEBAR_INSET_CARD,
-        classes::CARD_CARD_CONTENT__3,
+        Tile {
+            id: "transfer",
+            column: "3 / span 2",
+            row: "2 / span 1",
+            label: t(data, "panel.dashboard.transfer.title", "Transfer"),
+            action: Some(action),
+            card_class: classes::SIDEBAR_INSET_CARD,
+            content_class: classes::CARD_CARD_CONTENT__3,
+        },
         content,
     )
 }
@@ -518,13 +568,15 @@ fn activity_tile(data: &ViewData) -> impl IntoView + use<> {
     }
     .into_any();
     tile(
-        "activity",
-        "1 / span 4",
-        "3 / span 1",
-        t(data, "panel.dashboard.activity.title", "Activity"),
-        None,
-        "rounded-xl border bg-card text-card-foreground dashboard-tile flex min-h-0 flex-col overflow-hidden shadow-md/5 border-none proportional-nums gap-0 p-4 @container",
-        classes::CARD_CARD_CONTENT__4,
+        Tile {
+            id: "activity",
+            column: "1 / span 4",
+            row: "3 / span 1",
+            label: t(data, "panel.dashboard.activity.title", "Activity"),
+            action: None,
+            card_class: "rounded-xl border bg-card text-card-foreground dashboard-tile flex min-h-0 flex-col overflow-hidden shadow-md/5 border-none proportional-nums gap-0 p-4 @container",
+            content_class: classes::CARD_CARD_CONTENT__4,
+        },
         content,
     )
 }

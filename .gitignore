@@ -6,3 +6,6 @@
 
 # rust-anything run state
 rust/.rust-anything/
+
+# python bytecode from scripts/ui-port
+__pycache__/

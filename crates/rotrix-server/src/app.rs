@@ -204,7 +204,14 @@ async fn locale_catalog(Path(locale): Path<String>) -> Json<Value> {
 /// The ported renderer, served beside the legacy one until every route has
 /// been moved over (`scripts/ui-port/README.md`).
 async fn next_index(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
-    let data = view_data(&state, Page::Dashboard, "all".into(), String::new(), &headers).await;
+    let data = view_data(
+        &state,
+        Page::Dashboard,
+        "all".into(),
+        String::new(),
+        &headers,
+    )
+    .await;
     Html(rotrix_ui::motrix::render(&data)).into_response()
 }
 
@@ -223,7 +230,10 @@ async fn next_page(
 async fn motrix_asset(Path(path): Path<String>) -> Response {
     match assets::motrix(&path) {
         Some((mime, bytes)) => (
-            [(header::CONTENT_TYPE, mime), (header::CACHE_CONTROL, "public, max-age=3600")],
+            [
+                (header::CONTENT_TYPE, mime),
+                (header::CACHE_CONTROL, "public, max-age=3600"),
+            ],
             bytes,
         )
             .into_response(),

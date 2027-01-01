@@ -25,13 +25,14 @@ SKIP_ATTRS = {"id", "style", "srcset", "src", "aria-label", "title", "aria-label
 
 
 class Node:
-    __slots__ = ("tag", "attrs", "children", "parent")
+    __slots__ = ("tag", "attrs", "children", "parent", "text")
 
     def __init__(self, tag, attrs, parent):
         self.tag = tag
         self.attrs = attrs
         self.children = []
         self.parent = parent
+        self.text = ""
 
 
 class Builder(HTMLParser):
@@ -49,6 +50,10 @@ class Builder(HTMLParser):
     def handle_startendtag(self, tag, attrs):
         node = Node(tag, {k: (v or "") for k, v in attrs}, self.stack[-1])
         self.stack[-1].children.append(node)
+
+    def handle_data(self, data):
+        if data.strip():
+            self.stack[-1].text += data
 
     def handle_endtag(self, tag):
         for index in range(len(self.stack) - 1, 0, -1):

@@ -8,7 +8,8 @@ pub const SIDEBAR_WRAPPER: &str = "group/sidebar-wrapper flex min-h-svh w-full h
 /// `div < sidebar-wrapper < div < #document`
 pub const SIDEBAR_WRAPPER_DIV: &str = "window-chrome app-drag";
 /// `window-chrome-leading < div < sidebar-wrapper < div`
-pub const SIDEBAR_WRAPPER_WINDOW_CHROME_LEADING: &str = "app-no-drag relative z-[60] me-1.5 flex shrink-0 items-center empty:hidden pt-3.5";
+pub const SIDEBAR_WRAPPER_WINDOW_CHROME_LEADING: &str =
+    "app-no-drag relative z-[60] me-1.5 flex shrink-0 items-center empty:hidden pt-3.5";
 /// `motrix-menu-trigger < window-chrome-leading < div < sidebar-wrapper`
 pub const WINDOW_CHROME_LEADING_MOTRIX_MENU_TRIGGER: &str = "inline-flex shrink-0 items-center justify-center font-medium whitespace-nowrap transition-all outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 hover:text-accent-foreground dark:hover:bg-accent/50 rounded-md px-2 text-xs has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3 app-no-drag h-7 w-[72px] gap-1 bg-transparent ps-2 pe-1 hover:bg-accent";
 /// `motrix-menu-logo < motrix-menu-trigger < window-chrome-leading < div`
@@ -18,13 +19,15 @@ pub const MOTRIX_MENU_TRIGGER_SVG: &str = "lucide lucide-chevron-down motrix-ico
 /// `input < window-chrome-leading < div < sidebar-wrapper`
 pub const WINDOW_CHROME_LEADING_INPUT: &str = "hidden";
 /// `window-chrome-actions < div < sidebar-wrapper < div`
-pub const SIDEBAR_WRAPPER_WINDOW_CHROME_ACTIONS: &str = "app-no-drag relative z-[60] flex shrink-0 items-center gap-2 empty:hidden pt-3.5 ms-1";
+pub const SIDEBAR_WRAPPER_WINDOW_CHROME_ACTIONS: &str =
+    "app-no-drag relative z-[60] flex shrink-0 items-center gap-2 empty:hidden pt-3.5 ms-1";
 /// `div < window-chrome-actions < div < sidebar-wrapper`
 pub const WINDOW_CHROME_ACTIONS_DIV: &str = "flex items-center gap-1.5";
 /// `tooltip-trigger < div < window-chrome-actions < div`
 pub const WINDOW_CHROME_ACTIONS_TOOLTIP_TRIGGER: &str = "inline-flex shrink-0 items-center justify-center gap-2 rounded-md text-sm font-medium whitespace-nowrap transition-all outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 hover:text-accent-foreground dark:hover:bg-accent/50 [&>svg]:opacity-65 hover:[&>svg]:opacity-90 focus-visible:[&>svg]:opacity-90 app-no-drag size-7 bg-transparent hover:bg-accent";
 /// `svg < tooltip-trigger < div < window-chrome-actions`
-pub const TOOLTIP_TRIGGER_SVG: &str = "lucide lucide-panel-left lucide-sidebar motrix-icon transition-opacity";
+pub const TOOLTIP_TRIGGER_SVG: &str =
+    "lucide lucide-panel-left lucide-sidebar motrix-icon transition-opacity";
 /// `span < tooltip-trigger < div < window-chrome-actions`
 pub const TOOLTIP_TRIGGER_SPAN: &str = "sr-only";
 /// `tooltip-trigger < div < window-chrome-actions < div`
@@ -90,7 +93,8 @@ pub const SIDEBAR_INSET_DIV: &str = "min-h-0 flex-1 overflow-hidden";
 /// `div < div < sidebar-inset < sidebar-wrapper`
 pub const SIDEBAR_INSET_DIV__2: &str = "h-full min-h-0";
 /// `div < div < div < sidebar-inset`
-pub const SIDEBAR_INSET_DIV__3: &str = "migration-motion h-full min-h-0 bg-background text-foreground";
+pub const SIDEBAR_INSET_DIV__3: &str =
+    "migration-motion h-full min-h-0 bg-background text-foreground";
 /// `div < div < div < div`
 pub const SIDEBAR_INSET_DIV__4: &str = "relative flex h-full flex-col";
 /// `panel-shell-header < div < div < div`
@@ -100,7 +104,8 @@ pub const PANEL_SHELL_HEADER_DIV: &str = "min-w-0";
 /// `h1 < div < panel-shell-header < div`
 pub const PANEL_SHELL_HEADER_H1: &str = "select-none text-2xl font-semibold tracking-tight compact-header:text-sm compact-header:leading-[28px] transition-text duration-200 linear";
 /// `panel-shell-actions < panel-shell-header < div < div`
-pub const PANEL_SHELL_HEADER_PANEL_SHELL_ACTIONS: &str = "relative z-40 flex min-h-9 shrink-0 items-center gap-2 compact-header:min-h-7 app-no-drag";
+pub const PANEL_SHELL_HEADER_PANEL_SHELL_ACTIONS: &str =
+    "relative z-40 flex min-h-9 shrink-0 items-center gap-2 compact-header:min-h-7 app-no-drag";
 /// `div < div < div < div`
 pub const SIDEBAR_INSET_DIV__5: &str = "flex min-h-0 flex-1 flex-col px-0 overflow-hidden";
 /// `div < div < div < div`
@@ -116,11 +121,14 @@ pub const SIDEBAR_INSET_DIV__10: &str = "migration-stage-illustration mb-5 -ml-5
 /// `migration-import-illustration < div < div < div`
 pub const SIDEBAR_INSET_MIGRATION_IMPORT_ILLUSTRATION: &str = "size-full object-contain brightness-90 contrast-[1.12] saturate-[1.2] drop-shadow-[0_1px_1px_rgb(15_23_42/0.12)] dark:filter-none";
 /// `h2 < div < div < div`
-pub const SIDEBAR_INSET_H2: &str = "text-balance text-lg font-semibold leading-tight tracking-tight outline-none";
+pub const SIDEBAR_INSET_H2: &str =
+    "text-balance text-lg font-semibold leading-tight tracking-tight outline-none";
 /// `p < div < div < div`
-pub const SIDEBAR_INSET_P: &str = "mt-1.5 text-pretty text-sm leading-relaxed text-muted-foreground";
+pub const SIDEBAR_INSET_P: &str =
+    "mt-1.5 text-pretty text-sm leading-relaxed text-muted-foreground";
 /// `div < div < div < div`
-pub const SIDEBAR_INSET_DIV__11: &str = "migration-source-options mx-auto min-h-0 w-full max-w-160 flex-1 overflow-auto pt-8 pb-4";
+pub const SIDEBAR_INSET_DIV__11: &str =
+    "migration-source-options mx-auto min-h-0 w-full max-w-160 flex-1 overflow-auto pt-8 pb-4";
 /// `h3 < div < div < div`
 pub const SIDEBAR_INSET_H3: &str = "mb-5 text-sm font-medium";
 /// `p < div < div < div`
@@ -130,7 +138,8 @@ pub const SIDEBAR_INSET_DIV__12: &str = "mt-5 flex";
 /// `button < div < div < div`
 pub const SIDEBAR_INSET_BUTTON: &str = "inline-flex shrink-0 items-center justify-center whitespace-nowrap transition-all outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 hover:underline gap-1.5 rounded-md has-[>svg]:px-2.5 h-auto px-0 py-1 text-xs font-normal text-muted-foreground underline-offset-4 hover:text-foreground";
 /// `panel-shell-footer < div < div < div`
-pub const SIDEBAR_INSET_PANEL_SHELL_FOOTER: &str = "flex shrink-0 items-center justify-between gap-2 px-6 py-3";
+pub const SIDEBAR_INSET_PANEL_SHELL_FOOTER: &str =
+    "flex shrink-0 items-center justify-between gap-2 px-6 py-3";
 /// `div < panel-shell-footer < div < div`
 pub const PANEL_SHELL_FOOTER_DIV: &str = "w-full py-1";
 /// `div < div < panel-shell-footer < div`
@@ -152,7 +161,8 @@ pub const SIDEBAR_INSET_DIV__13: &str = "flex min-h-0 flex-1 flex-col px-0 ps-2.
 /// `div < div < div < div`
 pub const SIDEBAR_INSET_DIV__14: &str = "@container flex min-h-0 flex-1 flex-col";
 /// `div < div < div < div`
-pub const SIDEBAR_INSET_DIV__15: &str = "flex min-h-0 flex-1 flex-col overflow-y-auto @[560px]:overflow-visible";
+pub const SIDEBAR_INSET_DIV__15: &str =
+    "flex min-h-0 flex-1 flex-col overflow-y-auto @[560px]:overflow-visible";
 /// `div < div < div < div`
 pub const SIDEBAR_INSET_DIV__16: &str = "relative grid grid-cols-1 gap-4 pt-3 auto-rows-[minmax(8rem,auto)] @[560px]:pt-0 @[560px]:min-h-0 @[560px]:flex-1 @[560px]:grid-cols-4 @[560px]:grid-rows-[repeat(3,minmax(8rem,1fr))] @[560px]:auto-rows-[minmax(8rem,1fr)]";
 /// `section < div < div < div`
@@ -164,7 +174,8 @@ pub const SIDEBAR_INSET_DIV__18: &str = "grid h-full min-h-0";
 /// `card < div < div < section`
 pub const SIDEBAR_INSET_CARD: &str = "rounded-xl border bg-card text-card-foreground dashboard-tile flex min-h-0 flex-col overflow-hidden shadow-md/5 border-none proportional-nums gap-0 p-4";
 /// `tile-header < card < div < div`
-pub const CARD_TILE_HEADER: &str = "-mt-1 grid min-h-6 min-w-0 shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2";
+pub const CARD_TILE_HEADER: &str =
+    "-mt-1 grid min-h-6 min-w-0 shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2";
 /// `tile-label < tile-header < card < div`
 pub const TILE_HEADER_TILE_LABEL: &str = "min-w-0 truncate select-none font-medium text-[10px] text-muted-foreground uppercase leading-4 tracking-[0.04em]";
 /// `tile-action < tile-header < card < div`
@@ -176,25 +187,30 @@ pub const BUTTON_SVG: &str = "lucide lucide-bug motrix-icon size-3.5 text-muted-
 /// `card-content < card < div < div`
 pub const CARD_CARD_CONTENT: &str = "flex min-h-0 min-w-0 flex-1 flex-col p-0";
 /// `tile-title < card-content < card < div`
-pub const CARD_CONTENT_TILE_TITLE: &str = "flex min-w-0 max-w-full shrink items-center font-semibold h-8 text-[22px] leading-none";
+pub const CARD_CONTENT_TILE_TITLE: &str =
+    "flex min-w-0 max-w-full shrink items-center font-semibold h-8 text-[22px] leading-none";
 /// `span < tile-title < card-content < card`
 pub const TILE_TITLE_SPAN: &str = "block min-w-0 max-w-full truncate leading-[26px]";
 /// `div < card-content < card < div`
 pub const CARD_CONTENT_DIV: &str = "mt-auto flex items-center justify-between";
 /// `div < div < card-content < card`
-pub const CARD_CONTENT_DIV__2: &str = "flex shrink-0 items-center gap-3 text-muted-foreground text-[11px]";
+pub const CARD_CONTENT_DIV__2: &str =
+    "flex shrink-0 items-center gap-3 text-muted-foreground text-[11px]";
 /// `status-dot < div < card-content < card`
-pub const CARD_CONTENT_STATUS_DOT: &str = "status-dot inline-block size-2.5 shrink-0 rounded-full bg-emerald-500";
+pub const CARD_CONTENT_STATUS_DOT: &str =
+    "status-dot inline-block size-2.5 shrink-0 rounded-full bg-emerald-500";
 /// `button < tile-action < tile-header < card`
 pub const TILE_ACTION_BUTTON__2: &str = "inline-flex shrink-0 items-center justify-center gap-2 text-sm font-medium whitespace-nowrap transition-all outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50 size-6 rounded-md [&_svg:not([class*='size-'])]:size-3 cursor-default";
 /// `svg < button < tile-action < tile-header`
 pub const BUTTON_SVG__2: &str = "lucide lucide-bolt motrix-icon size-3.5 text-muted-foreground";
 /// `div < card-content < card < div`
-pub const CARD_CONTENT_DIV__3: &str = "grid shrink-0 pt-2 grid-cols-[repeat(3,36px)] justify-between gap-2.5";
+pub const CARD_CONTENT_DIV__3: &str =
+    "grid shrink-0 pt-2 grid-cols-[repeat(3,36px)] justify-between gap-2.5";
 /// `tooltip-trigger < div < card-content < card`
 pub const CARD_CONTENT_TOOLTIP_TRIGGER: &str = "flex items-center justify-center rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring size-9 bg-black/80 ring-1 ring-inset ring-black/80 dark:bg-white/10 dark:ring-white/35";
 /// `img < tooltip-trigger < div < card-content`
-pub const TOOLTIP_TRIGGER_IMG: &str = "pointer-events-none max-w-full select-none object-contain dark:filter-none size-7";
+pub const TOOLTIP_TRIGGER_IMG: &str =
+    "pointer-events-none max-w-full select-none object-contain dark:filter-none size-7";
 /// `tooltip-trigger < div < card-content < card`
 pub const CARD_CONTENT_TOOLTIP_TRIGGER__2: &str = "flex items-center justify-center rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring size-9 hover:bg-muted";
 /// `img < tooltip-trigger < div < card-content`
@@ -210,27 +226,33 @@ pub const CARD_CARD_CONTENT__2: &str = "flex min-h-0 min-w-0 flex-1 flex-col p-0
 /// `div < card-content < card < div`
 pub const CARD_CONTENT_DIV__5: &str = "relative z-10";
 /// `tile-title < div < card-content < card`
-pub const CARD_CONTENT_TILE_TITLE__2: &str = "flex min-w-0 max-w-full shrink items-center font-semibold h-8 text-[32px] leading-none";
+pub const CARD_CONTENT_TILE_TITLE__2: &str =
+    "flex min-w-0 max-w-full shrink items-center font-semibold h-8 text-[32px] leading-none";
 /// `kpi-number < tile-title < div < card-content`
 pub const TILE_TITLE_KPI_NUMBER: &str = "inline-flex min-w-0 max-w-full items-baseline gap-1 font-semibold proportional-nums leading-none";
 /// `span < kpi-number < tile-title < div`
 pub const KPI_NUMBER_SPAN: &str = "min-w-0 truncate font-semibold";
 /// `span < kpi-number < tile-title < div`
-pub const KPI_NUMBER_SPAN__2: &str = "shrink-0 text-[12px] font-normal tracking-normal text-foreground";
+pub const KPI_NUMBER_SPAN__2: &str =
+    "shrink-0 text-[12px] font-normal tracking-normal text-foreground";
 /// `div < card-content < card < div`
-pub const CARD_CONTENT_DIV__6: &str = "pointer-events-none absolute right-[-1rem] bottom-0 left-[-1rem] z-0 overflow-hidden -top-6";
+pub const CARD_CONTENT_DIV__6: &str =
+    "pointer-events-none absolute right-[-1rem] bottom-0 left-[-1rem] z-0 overflow-hidden -top-6";
 /// `speed-sparkline < div < card-content < card`
 pub const CARD_CONTENT_SPEED_SPARKLINE: &str = "h-full w-full overflow-hidden";
 /// `status-dot < tile-action < tile-header < card`
-pub const TILE_ACTION_STATUS_DOT: &str = "status-dot inline-block size-2.5 shrink-0 rounded-full bg-muted-foreground/40";
+pub const TILE_ACTION_STATUS_DOT: &str =
+    "status-dot inline-block size-2.5 shrink-0 rounded-full bg-muted-foreground/40";
 /// `div < card-content < card < div`
 pub const CARD_CONTENT_DIV__7: &str = "flex min-h-0 flex-1 flex-col justify-between gap-3";
 /// `div < div < card-content < card`
 pub const CARD_CONTENT_DIV__8: &str = "mt-auto grid min-w-0 text-muted-foreground grid-cols-3";
 /// `div < div < div < card-content`
-pub const CARD_CONTENT_DIV__9: &str = "min-w-0 border-border/70 border-s px-3 first:border-s-0 first:ps-0 last:pe-0";
+pub const CARD_CONTENT_DIV__9: &str =
+    "min-w-0 border-border/70 border-s px-3 first:border-s-0 first:ps-0 last:pe-0";
 /// `span < div < div < div`
-pub const CARD_CONTENT_SPAN__2: &str = "mb-1 block text-[20px] leading-none text-foreground font-semibold";
+pub const CARD_CONTENT_SPAN__2: &str =
+    "mb-1 block text-[20px] leading-none text-foreground font-semibold";
 /// `span < div < div < div`
 pub const CARD_CONTENT_SPAN__3: &str = "block truncate text-[10px] uppercase leading-none";
 /// `tile-segmented-control < tile-action < tile-header < card`
@@ -272,7 +294,8 @@ pub const CARD_CARD_CONTENT__4: &str = "flex min-h-0 min-w-0 flex-1 flex-col p-0
 /// `span < card-content < card < div`
 pub const CARD_CONTENT_SPAN__5: &str = "sr-only";
 /// `div < card-content < card < div`
-pub const CARD_CONTENT_DIV__19: &str = "flex min-h-0 flex-1 flex-col items-center justify-center gap-2 text-center min-h-14";
+pub const CARD_CONTENT_DIV__19: &str =
+    "flex min-h-0 flex-1 flex-col items-center justify-center gap-2 text-center min-h-14";
 /// `p < div < card-content < card`
 pub const CARD_CONTENT_P: &str = "text-xs text-muted-foreground";
 /// `button < div < card-content < card`
@@ -294,21 +317,25 @@ pub const DROPDOWN_MENU_TRIGGER_H1: &str = "select-none text-2xl font-semibold t
 /// `svg < dropdown-menu-trigger < div < panel-shell-header`
 pub const DROPDOWN_MENU_TRIGGER_SVG: &str = "lucide lucide-chevron-down motrix-icon size-4 shrink-0 text-muted-foreground compact-header:size-3";
 /// `div < div < panel-shell-header < div`
-pub const PANEL_SHELL_HEADER_DIV__3: &str = "shrink-0 whitespace-nowrap text-xs text-muted-foreground tabular-nums compact-header:hidden";
+pub const PANEL_SHELL_HEADER_DIV__3: &str =
+    "shrink-0 whitespace-nowrap text-xs text-muted-foreground tabular-nums compact-header:hidden";
 /// `badge < div < div < panel-shell-header`
 pub const PANEL_SHELL_HEADER_BADGE: &str = "group/badge inline-flex h-5 w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-4xl border px-2 py-0.5 text-xs font-medium whitespace-nowrap transition-all focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 has-data-[icon=inline-end]:pe-1.5 has-data-[icon=inline-start]:ps-1.5 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&>svg]:pointer-events-none [&>svg]:size-3! border-border text-foreground [a]:hover:bg-muted [a]:hover:text-muted-foreground";
 /// `panel-shell-actions < panel-shell-header < div < div`
 pub const PANEL_SHELL_HEADER_PANEL_SHELL_ACTIONS__3: &str = "relative z-40 flex min-h-9 items-center gap-2 compact-header:min-h-7 app-no-drag compact-header:app-drag min-w-0 flex-1";
 /// `downloads-toolbar < panel-shell-actions < panel-shell-header < div`
-pub const PANEL_SHELL_ACTIONS_DOWNLOADS_TOOLBAR: &str = "flex min-w-0 flex-1 items-center justify-end gap-2";
+pub const PANEL_SHELL_ACTIONS_DOWNLOADS_TOOLBAR: &str =
+    "flex min-w-0 flex-1 items-center justify-end gap-2";
 /// `downloads-action-group < downloads-toolbar < panel-shell-actions < panel-shell-header`
 pub const DOWNLOADS_TOOLBAR_DOWNLOADS_ACTION_GROUP: &str = "app-no-drag toolbar-glass-surface flex h-9 shrink-0 items-center gap-1 rounded-full border border-border/70 bg-background/70 p-0.5 compact-header:h-[30px]";
 /// `dropdown-menu-trigger < downloads-action-group < downloads-toolbar < panel-shell-actions`
 pub const DOWNLOADS_ACTION_GROUP_DROPDOWN_MENU_TRIGGER: &str = "inline-flex shrink-0 items-center justify-center gap-2 text-sm font-medium whitespace-nowrap outline-none focus-visible:border-ring disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 hover:text-accent-foreground dark:hover:bg-accent/50 app-no-drag toolbar-button relative size-[30px] compact-header:size-6 rounded-full text-foreground bg-transparent transition-colors duration-150 active:duration-0 motion-reduce:transition-none hover:bg-accent active:bg-accent [&>svg]:size-[18px] compact-header:[&>svg]:size-4 [&>svg]:opacity-90 focus-visible:ring-1 focus-visible:ring-[#7388a3] dark:focus-visible:ring-[#97aac4] aria-pressed:bg-accent data-popup-open:bg-accent";
 /// `svg < dropdown-menu-trigger < downloads-action-group < downloads-toolbar`
-pub const DROPDOWN_MENU_TRIGGER_SVG__2: &str = "lucide lucide-ellipsis lucide-more-horizontal motrix-icon size-4";
+pub const DROPDOWN_MENU_TRIGGER_SVG__2: &str =
+    "lucide lucide-ellipsis lucide-more-horizontal motrix-icon size-4";
 /// `svg < dropdown-menu-trigger < downloads-action-group < downloads-toolbar`
-pub const DROPDOWN_MENU_TRIGGER_SVG__3: &str = "lucide lucide-columns-3 lucide-panels-left-right motrix-icon size-4";
+pub const DROPDOWN_MENU_TRIGGER_SVG__3: &str =
+    "lucide lucide-columns-3 lucide-panels-left-right motrix-icon size-4";
 /// `toolbar-button < downloads-action-group < downloads-toolbar < panel-shell-actions`
 pub const DOWNLOADS_ACTION_GROUP_TOOLBAR_BUTTON: &str = "inline-flex shrink-0 items-center justify-center gap-2 text-sm font-medium whitespace-nowrap outline-none focus-visible:border-ring disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 hover:text-accent-foreground dark:hover:bg-accent/50 app-no-drag toolbar-button relative size-[30px] compact-header:size-6 rounded-full text-foreground bg-transparent transition-colors duration-150 active:duration-0 motion-reduce:transition-none hover:bg-accent active:bg-accent [&>svg]:size-[18px] compact-header:[&>svg]:size-4 [&>svg]:opacity-90 focus-visible:ring-1 focus-visible:ring-[#7388a3] dark:focus-visible:ring-[#97aac4] aria-pressed:bg-accent data-popup-open:bg-accent";
 /// `svg < toolbar-button < downloads-action-group < downloads-toolbar`
@@ -324,7 +351,8 @@ pub const SIDEBAR_INSET_DIV__21: &str = "flex min-h-0 flex-1 flex-col px-6";
 /// `context-menu-trigger < div < div < div`
 pub const SIDEBAR_INSET_CONTEXT_MENU_TRIGGER: &str = "downloads-task-grid relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border border-border outline-none";
 /// `scroll-area < context-menu-trigger < div < div`
-pub const CONTEXT_MENU_TRIGGER_SCROLL_AREA: &str = "relative overflow-hidden flex flex-col min-h-0 flex-1";
+pub const CONTEXT_MENU_TRIGGER_SCROLL_AREA: &str =
+    "relative overflow-hidden flex flex-col min-h-0 flex-1";
 /// `scroll-area-viewport < scroll-area < context-menu-trigger < div`
 pub const SCROLL_AREA_SCROLL_AREA_VIEWPORT: &str = "size-full rounded-[inherit] outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring relative min-h-0 base-ui-disable-scrollbar";
 /// `context-menu-trigger < scroll-area-content < scroll-area-viewport < scroll-area`
@@ -344,9 +372,11 @@ pub const CONTEXT_MENU_TRIGGER_DIV__3: &str = "absolute -end-1 top-1 z-10 h-5 w-
 /// `button < div < context-menu-trigger < scroll-area-content`
 pub const CONTEXT_MENU_TRIGGER_BUTTON__2: &str = "flex h-7 w-full min-w-0 cursor-default items-center gap-1 rounded-sm px-2 text-start outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring font-semibold text-foreground";
 /// `svg < button < div < context-menu-trigger`
-pub const CONTEXT_MENU_TRIGGER_SVG: &str = "lucide lucide-chevron-down motrix-icon ms-auto size-3 shrink-0";
+pub const CONTEXT_MENU_TRIGGER_SVG: &str =
+    "lucide lucide-chevron-down motrix-icon ms-auto size-3 shrink-0";
 /// `div < div < div < scroll-area-content`
-pub const SCROLL_AREA_CONTENT_DIV: &str = "downloads-task-row grid h-9 cursor-default select-none items-center px-1 text-xs";
+pub const SCROLL_AREA_CONTENT_DIV: &str =
+    "downloads-task-row grid h-9 cursor-default select-none items-center px-1 text-xs";
 /// `div < div < div < div`
 pub const SCROLL_AREA_CONTENT_DIV__2: &str = "flex justify-center";
 /// `checkbox < div < div < div`
@@ -364,7 +394,8 @@ pub const SCROLL_AREA_CONTENT_DIV__4: &str = "min-w-0 overflow-hidden px-2 tabul
 /// `div < bdi < div < div`
 pub const SCROLL_AREA_CONTENT_DIV__5: &str = "flex items-center gap-2";
 /// `progress < div < bdi < div`
-pub const SCROLL_AREA_CONTENT_PROGRESS: &str = "relative w-full overflow-hidden rounded-full bg-muted h-1 min-w-4 flex-1";
+pub const SCROLL_AREA_CONTENT_PROGRESS: &str =
+    "relative w-full overflow-hidden rounded-full bg-muted h-1 min-w-4 flex-1";
 /// `div < progress < div < bdi`
 pub const PROGRESS_DIV: &str = "size-full";
 /// `div < div < progress < div`
@@ -376,23 +407,28 @@ pub const SCROLL_AREA_CONTENT_SPAN__5: &str = "inline-flex w-fit max-w-full item
 /// `tooltip-trigger < div < div < div`
 pub const SCROLL_AREA_CONTENT_TOOLTIP_TRIGGER: &str = "tabular-nums block truncate";
 /// `div < div < progress < div`
-pub const PROGRESS_DIV__3: &str = "h-full transition-all motion-reduce:transition-none bg-green-500";
+pub const PROGRESS_DIV__3: &str =
+    "h-full transition-all motion-reduce:transition-none bg-green-500";
 /// `span < div < div < div`
 pub const SCROLL_AREA_CONTENT_SPAN__6: &str = "inline-flex w-fit max-w-full items-center rounded px-1.5 py-0.5 text-[11px] leading-4 bg-slate-100 text-slate-600";
 /// `scroll-area-scrollbar < scroll-area < context-menu-trigger < div`
 pub const SCROLL_AREA_SCROLL_AREA_SCROLLBAR: &str = "absolute z-20 flex touch-none select-none bg-background/90 p-0.5 opacity-0 transition-opacity duration-150 data-hovering:opacity-100 data-scrolling:opacity-100 focus-within:opacity-100 motion-reduce:transition-none inset-x-0 bottom-0 h-2.5 flex-col data-has-overflow-y:end-2.5";
 /// `scroll-area-thumb < scroll-area-scrollbar < scroll-area < context-menu-trigger`
-pub const SCROLL_AREA_SCROLLBAR_SCROLL_AREA_THUMB: &str = "relative flex-1 rounded-full bg-foreground/65 hover:bg-foreground/80";
+pub const SCROLL_AREA_SCROLLBAR_SCROLL_AREA_THUMB: &str =
+    "relative flex-1 rounded-full bg-foreground/65 hover:bg-foreground/80";
 /// `svg < context-menu-trigger < div < div`
-pub const CONTEXT_MENU_TRIGGER_SVG__2: &str = "pointer-events-none absolute inset-0 size-full overflow-hidden";
+pub const CONTEXT_MENU_TRIGGER_SVG__2: &str =
+    "pointer-events-none absolute inset-0 size-full overflow-hidden";
 /// `downloads-stats-bar < panel-shell-footer < div < div`
 pub const PANEL_SHELL_FOOTER_DOWNLOADS_STATS_BAR: &str = "flex w-full min-w-0 items-center gap-2";
 /// `downloads-more < downloads-stats-bar < panel-shell-footer < div`
 pub const DOWNLOADS_STATS_BAR_DOWNLOADS_MORE: &str = "app-no-drag relative flex size-5 shrink-0 items-center justify-center rounded-full border border-border/60 bg-muted/50 text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground data-popup-open:bg-accent focus-visible:ring-2 focus-visible:ring-ring";
 /// `svg < downloads-more < downloads-stats-bar < panel-shell-footer`
-pub const DOWNLOADS_MORE_SVG: &str = "lucide lucide-ellipsis lucide-more-horizontal motrix-icon size-3.5";
+pub const DOWNLOADS_MORE_SVG: &str =
+    "lucide lucide-ellipsis lucide-more-horizontal motrix-icon size-3.5";
 /// `div < downloads-stats-bar < panel-shell-footer < div`
-pub const DOWNLOADS_STATS_BAR_DIV: &str = "flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-2";
+pub const DOWNLOADS_STATS_BAR_DIV: &str =
+    "flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-2";
 /// `div < div < downloads-stats-bar < panel-shell-footer`
 pub const DOWNLOADS_STATS_BAR_DIV__2: &str = "flex min-w-0 flex-wrap items-center gap-2";
 /// `downloads-speed-limit < div < div < downloads-stats-bar`
@@ -404,25 +440,30 @@ pub const DOWNLOADS_SPEED_LIMIT_SVG__2: &str = "lucide lucide-chevron-down motri
 /// `downloads-transfer-rates < div < div < downloads-stats-bar`
 pub const DOWNLOADS_STATS_BAR_DOWNLOADS_TRANSFER_RATES: &str = "group/badge inline-flex h-5 w-fit shrink-0 items-center justify-center overflow-hidden rounded-4xl border border-transparent py-0.5 text-xs font-medium whitespace-nowrap transition-all focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 has-data-[icon=inline-end]:pe-1.5 has-data-[icon=inline-start]:ps-1.5 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&>svg]:pointer-events-none [&>svg]:size-3! bg-secondary text-secondary-foreground [a]:hover:bg-secondary/80 gap-0 px-0";
 /// `tooltip-trigger < downloads-transfer-rates < div < div`
-pub const DOWNLOADS_TRANSFER_RATES_TOOLTIP_TRIGGER: &str = "relative flex items-center gap-1.5 px-2";
+pub const DOWNLOADS_TRANSFER_RATES_TOOLTIP_TRIGGER: &str =
+    "relative flex items-center gap-1.5 px-2";
 /// `dt < tooltip-trigger < downloads-transfer-rates < div`
 pub const TOOLTIP_TRIGGER_DT: &str = "flex items-center";
 /// `svg < dt < tooltip-trigger < downloads-transfer-rates`
-pub const TOOLTIP_TRIGGER_SVG__4: &str = "lucide lucide-arrow-up motrix-icon size-3 text-muted-foreground";
+pub const TOOLTIP_TRIGGER_SVG__4: &str =
+    "lucide lucide-arrow-up motrix-icon size-3 text-muted-foreground";
 /// `dd < tooltip-trigger < downloads-transfer-rates < div`
 pub const TOOLTIP_TRIGGER_DD: &str = "whitespace-nowrap tabular-nums";
 /// `tooltip-trigger < downloads-transfer-rates < div < div`
 pub const DOWNLOADS_TRANSFER_RATES_TOOLTIP_TRIGGER__2: &str = "relative flex items-center gap-1.5 px-2 before:absolute before:inset-y-0.5 before:left-0 before:w-px before:bg-border/70";
 /// `svg < dt < tooltip-trigger < downloads-transfer-rates`
-pub const TOOLTIP_TRIGGER_SVG__5: &str = "lucide lucide-arrow-down motrix-icon size-3 text-muted-foreground";
+pub const TOOLTIP_TRIGGER_SVG__5: &str =
+    "lucide lucide-arrow-down motrix-icon size-3 text-muted-foreground";
 /// `div < div < downloads-stats-bar < panel-shell-footer`
-pub const DOWNLOADS_STATS_BAR_DIV__3: &str = "ms-auto flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-2";
+pub const DOWNLOADS_STATS_BAR_DIV__3: &str =
+    "ms-auto flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-2";
 /// `badge < div < div < downloads-stats-bar`
 pub const DOWNLOADS_STATS_BAR_BADGE: &str = "group/badge inline-flex h-5 w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-4xl border border-transparent px-2 py-0.5 text-xs font-medium whitespace-nowrap transition-all focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 has-data-[icon=inline-end]:pe-1.5 has-data-[icon=inline-start]:ps-1.5 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&>svg]:pointer-events-none [&>svg]:size-3! bg-secondary text-secondary-foreground [a]:hover:bg-secondary/80 app-no-drag cursor-pointer select-none hover:bg-secondary/80 focus-visible:outline-none";
 /// `span < badge < div < div`
 pub const BADGE_SPAN: &str = "flex size-2 rounded-full me-2 bg-green-500";
 /// `div < div < div < div`
-pub const SIDEBAR_INSET_DIV__22: &str = "flex min-h-0 flex-1 flex-col px-0 @container/settings min-w-0";
+pub const SIDEBAR_INSET_DIV__22: &str =
+    "flex min-h-0 flex-1 flex-col px-0 @container/settings min-w-0";
 /// `settings-grid < div < div < div`
 pub const SIDEBAR_INSET_SETTINGS_GRID: &str = "grid min-h-0 flex-1 grid-cols-1 content-start items-stretch overflow-y-auto border-t-[0.5px] px-2 py-2 min-[914px]:content-stretch @min-[400px]/settings:grid-cols-2 @min-[400px]/settings:px-6 @min-[400px]/settings:py-4 @min-[600px]/settings:grid-cols-3";
 /// `settings-card < settings-grid < div < div`
@@ -436,13 +477,15 @@ pub const SETTINGS_CARD_DIV__2: &str = "min-w-0 flex-1 @min-[400px]/settings:min
 /// `div < div < settings-card < settings-grid`
 pub const SETTINGS_CARD_DIV__3: &str = "break-words text-sm font-semibold text-foreground";
 /// `div < div < settings-card < settings-grid`
-pub const SETTINGS_CARD_DIV__4: &str = "line-clamp-2 break-words pt-1.5 text-xs text-gray-400 @min-[600px]/settings:pt-2";
+pub const SETTINGS_CARD_DIV__4: &str =
+    "line-clamp-2 break-words pt-1.5 text-xs text-gray-400 @min-[600px]/settings:pt-2";
 /// `settings-card < settings-grid < div < div`
 pub const SETTINGS_GRID_SETTINGS_CARD__2: &str = "group flex min-w-0 min-h-20 select-none items-center gap-3 px-2 py-3 text-start @min-[400px]/settings:min-h-33 @min-[400px]/settings:flex-col @min-[400px]/settings:items-start @min-[400px]/settings:gap-0 @min-[400px]/settings:px-5 @min-[600px]/settings:min-h-[170px] @min-[600px]/settings:px-6 @min-[600px]/settings:py-4 border-border border-b-[0.5px] @min-[400px]/settings:border-b-0 @min-[600px]/settings:border-b-0";
 /// `settings-card < settings-grid < div < div`
 pub const SETTINGS_GRID_SETTINGS_CARD__3: &str = "group flex min-w-0 min-h-20 select-none items-center gap-3 px-2 py-3 text-start @min-[400px]/settings:min-h-33 @min-[400px]/settings:flex-col @min-[400px]/settings:items-start @min-[400px]/settings:gap-0 @min-[400px]/settings:px-5 @min-[600px]/settings:min-h-[170px] @min-[600px]/settings:px-6 @min-[600px]/settings:py-4 border-border @min-[400px]/settings:border-b-0 @min-[600px]/settings:border-b-0";
 /// `notifications-toolbar < panel-shell-actions < panel-shell-header < div`
-pub const PANEL_SHELL_ACTIONS_NOTIFICATIONS_TOOLBAR: &str = "flex min-w-0 flex-1 items-center justify-end gap-2";
+pub const PANEL_SHELL_ACTIONS_NOTIFICATIONS_TOOLBAR: &str =
+    "flex min-w-0 flex-1 items-center justify-end gap-2";
 /// `div < notifications-toolbar < panel-shell-actions < panel-shell-header`
 pub const NOTIFICATIONS_TOOLBAR_DIV: &str = "app-no-drag toolbar-glass-surface flex h-9 shrink-0 items-center gap-1 rounded-full border border-border/70 bg-background/70 p-0.5 compact-header:h-[30px]";
 /// `toolbar-button < div < notifications-toolbar < panel-shell-actions`
@@ -460,29 +503,36 @@ pub const SCROLL_AREA_SCROLL_AREA_VIEWPORT__2: &str = "size-full rounded-[inheri
 /// `scroll-area-content < scroll-area-viewport < scroll-area < div`
 pub const SCROLL_AREA_VIEWPORT_SCROLL_AREA_CONTENT: &str = "flex min-h-full flex-col";
 /// `li < ul < scroll-area-content < scroll-area-viewport`
-pub const SCROLL_AREA_CONTENT_LI: &str = "notification-row group relative isolate flex w-full items-start";
+pub const SCROLL_AREA_CONTENT_LI: &str =
+    "notification-row group relative isolate flex w-full items-start";
 /// `button < li < ul < scroll-area-content`
-pub const SCROLL_AREA_CONTENT_BUTTON: &str = "notification-row-button notification-row-content min-w-0 flex-1 text-start outline-none";
+pub const SCROLL_AREA_CONTENT_BUTTON: &str =
+    "notification-row-button notification-row-content min-w-0 flex-1 text-start outline-none";
 /// `span < button < li < ul`
 pub const SCROLL_AREA_CONTENT_SPAN__7: &str = "mt-[7px] size-1.5 rounded-full";
 /// `span < button < li < ul`
-pub const SCROLL_AREA_CONTENT_SPAN__8: &str = "flex h-5 w-4 shrink-0 items-center justify-center text-muted-foreground";
+pub const SCROLL_AREA_CONTENT_SPAN__8: &str =
+    "flex h-5 w-4 shrink-0 items-center justify-center text-muted-foreground";
 /// `svg < span < button < li`
 pub const SCROLL_AREA_CONTENT_SVG: &str = "lucide lucide-info motrix-icon size-4";
 /// `span < button < li < ul`
 pub const SCROLL_AREA_CONTENT_SPAN__9: &str = "flex min-w-0 flex-col gap-1";
 /// `span < span < button < li`
-pub const SCROLL_AREA_CONTENT_SPAN__10: &str = "text-[13px]/5 text-foreground [overflow-wrap:anywhere] font-normal";
+pub const SCROLL_AREA_CONTENT_SPAN__10: &str =
+    "text-[13px]/5 text-foreground [overflow-wrap:anywhere] font-normal";
 /// `span < button < li < ul`
-pub const SCROLL_AREA_CONTENT_SPAN__11: &str = "notification-row-meta flex flex-col items-end gap-1";
+pub const SCROLL_AREA_CONTENT_SPAN__11: &str =
+    "notification-row-meta flex flex-col items-end gap-1";
 /// `time < span < button < li`
-pub const SCROLL_AREA_CONTENT_TIME: &str = "whitespace-nowrap text-[11px]/5 tabular-nums text-muted-foreground";
+pub const SCROLL_AREA_CONTENT_TIME: &str =
+    "whitespace-nowrap text-[11px]/5 tabular-nums text-muted-foreground";
 /// `div < li < ul < scroll-area-content`
 pub const SCROLL_AREA_CONTENT_DIV__6: &str = "flex w-9 shrink-0 justify-center pt-2";
 /// `button < div < li < ul`
 pub const SCROLL_AREA_CONTENT_BUTTON__2: &str = "notification-row-remove relative z-10 flex size-7 items-center justify-center rounded-md text-muted-foreground opacity-0 outline-none hover:bg-accent hover:text-destructive group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100";
 /// `svg < button < div < li`
-pub const SCROLL_AREA_CONTENT_SVG__2: &str = "lucide lucide-trash lucide-trash-2 motrix-icon size-3.5";
+pub const SCROLL_AREA_CONTENT_SVG__2: &str =
+    "lucide lucide-trash lucide-trash-2 motrix-icon size-3.5";
 /// `toolbar < panel-shell-actions < panel-shell-header < div`
 pub const PANEL_SHELL_ACTIONS_TOOLBAR: &str = "flex min-w-0 flex-1 items-center justify-end gap-2";
 /// `div < toolbar < panel-shell-actions < panel-shell-header`
@@ -518,4 +568,5 @@ pub const SCROLL_AREA_CONTENT_SKELETON__2: &str = "animate-pulse rounded-md bg-a
 /// `skeleton < div < div < scroll-area-content`
 pub const SCROLL_AREA_CONTENT_SKELETON__3: &str = "animate-pulse rounded-md bg-accent h-4 w-3/5";
 /// `section < div < div < sidebar-inset`
-pub const SIDEBAR_INSET_SECTION__2: &str = "flex h-svh flex-col items-center justify-center gap-4 p-8";
+pub const SIDEBAR_INSET_SECTION__2: &str =
+    "flex h-svh flex-col items-center justify-center gap-4 p-8";

@@ -126,7 +126,6 @@ struct NavItem {
     icon_name: &'static str,
     icon: &'static str,
     icon_class: &'static str,
-    unread: bool,
 }
 
 fn nav_items(data: &ViewData) -> Vec<NavItem> {
@@ -139,7 +138,6 @@ fn nav_items(data: &ViewData) -> Vec<NavItem> {
             label: "Dashboard",
             icon: icons::ICON_DASHBOARD,
             icon_class: classes::SIDEBAR_MENU_BUTTON_SVG,
-            unread: false,
         },
         NavItem {
             page: Page::Downloads,
@@ -148,7 +146,6 @@ fn nav_items(data: &ViewData) -> Vec<NavItem> {
             label: "Downloads",
             icon: icons::ICON_DOWNLOAD_LIBRARY,
             icon_class: classes::SIDEBAR_MENU_BUTTON_SVG__2,
-            unread: false,
         },
         NavItem {
             page: Page::Trackers,
@@ -157,7 +154,6 @@ fn nav_items(data: &ViewData) -> Vec<NavItem> {
             label: "Trackers",
             icon: icons::ICON_TRACKER,
             icon_class: classes::SIDEBAR_MENU_BUTTON_SVG__3,
-            unread: false,
         },
         NavItem {
             page: Page::Plugins,
@@ -166,7 +162,6 @@ fn nav_items(data: &ViewData) -> Vec<NavItem> {
             label: "Plugins",
             icon: icons::ICON_PLUGIN,
             icon_class: classes::SIDEBAR_MENU_BUTTON_SVG__4,
-            unread: false,
         },
     ]
 }
