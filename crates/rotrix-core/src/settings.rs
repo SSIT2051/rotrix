@@ -285,6 +285,11 @@ pub struct AppSettings {
     pub show_download_progress: bool,
     pub keep_stats_bar_visible: bool,
     pub tray_speedometer: bool,
+    /// 1 Standard, 2 TrayOnly, 3 HideTray (macOS only), as in Motrix's RunMode.
+    pub run_mode: u8,
+    pub lightweight_mode: bool,
+    /// `auto`, `light` or `dark`; names the artwork, not the panel background.
+    pub tray_icon_color: String,
     pub warn_before_quit: bool,
     pub check_for_updates_on_launch: bool,
     pub update_channel: String,
@@ -318,6 +323,9 @@ impl Default for AppSettings {
             show_download_progress: false,
             keep_stats_bar_visible: false,
             tray_speedometer: true,
+            run_mode: 1,
+            lightweight_mode: false,
+            tray_icon_color: "auto".into(),
             warn_before_quit: true,
             check_for_updates_on_launch: true,
             update_channel: "stable".into(),
@@ -336,6 +344,12 @@ impl AppSettings {
     fn normalize(&mut self) {
         if !matches!(self.theme.as_str(), "system" | "light" | "dark") {
             self.theme = "system".into();
+        }
+        if !matches!(self.run_mode, 1..=3) {
+            self.run_mode = 1;
+        }
+        if !matches!(self.tray_icon_color.as_str(), "auto" | "light" | "dark") {
+            self.tray_icon_color = "auto".into();
         }
         if !matches!(
             self.downloads_opening_view.as_str(),

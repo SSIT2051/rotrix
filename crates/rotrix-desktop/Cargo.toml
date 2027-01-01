@@ -15,6 +15,9 @@ default = []
 # Native window on Linux/Windows/macOS through the system webview.
 # Linux needs libwebkit2gtk-4.1-dev at build time.
 webview = ["dep:wry", "dep:tao", "wry/os-webview"]
+# System tray item, artwork and menu. Linux needs libgtk-3 and
+# libayatana-appindicator3 at build time, as Motrix's own tray does.
+tray = ["dep:rotrix-tray", "rotrix-tray/native", "dep:gtk"]
 
 [dependencies]
 rotrix-core = { path = "../rotrix-core" }
@@ -25,6 +28,8 @@ clap.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 webbrowser = "1"
+rotrix-tray = { path = "../rotrix-tray", optional = true }
+gtk = { version = "0.19", optional = true }
 wry = { version = "0.58", optional = true, default-features = false }
 tao = { version = "0.38", optional = true }
 

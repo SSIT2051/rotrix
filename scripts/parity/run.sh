@@ -4,7 +4,7 @@
 #   MOTRIX_DIR=/path/to/motrix scripts/parity/run.sh
 #
 # The Motrix side runs the original TypeScript (format-bytes, effective-limits,
-# protocol catalogues, locale keys) through tsx; the Rotrix side runs the same
+# tray speed labels/speedometer SVG, protocol catalogues, locale keys) through tsx; the Rotrix side runs the same
 # cases through `rotrix-parity`. Any difference fails the run.
 set -uo pipefail
 
@@ -24,6 +24,9 @@ if ! command -v "$tsx" >/dev/null 2>&1; then
 fi
 
 mkdir -p "$out"
+# Motrix's tray modules import `electron`; the pure helpers the harness diffs
+# never call it, so a stand-in module is resolved in its place.
+export NODE_OPTIONS="${NODE_OPTIONS:-} --import $here/electron-register.mjs"
 MOTRIX_DIR="$motrix" "$tsx" --tsconfig "$motrix/tsconfig.json" "$here/motrix-side.mts" "$out" || exit 3
 
 cargo build -q -p rotrix-parity || exit 3

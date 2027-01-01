@@ -9,6 +9,7 @@ use rotrix_core::progress::{self, MediaDownload, MediaProgress, ProgressTask};
 use rotrix_core::protocol;
 use rotrix_core::settings::SpeedLimitSettings;
 use rotrix_core::speed_limit::{compute_effective_limits, within_window, LimitContext, LocalTime};
+use rotrix_core::tray;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -24,6 +25,12 @@ struct Cases {
     #[serde(rename = "pureProgress")]
     pure_progress: Vec<Value>,
     segment: Vec<SegmentCase>,
+    #[serde(rename = "traySpeed")]
+    tray_speed: Vec<TraySpeedCase>,
+    #[serde(rename = "trayPolicy")]
+    tray_policy: Vec<TrayPolicyCase>,
+    #[serde(rename = "traySvg")]
+    tray_svg: Vec<TraySvgCase>,
 }
 
 #[derive(Deserialize)]
@@ -69,6 +76,32 @@ struct LimitCase {
     video_app_running: bool,
 }
 
+#[derive(Deserialize)]
+struct TraySpeedCase {
+    bytes: Value,
+    #[serde(rename = "unitSystem")]
+    unit_system: String,
+}
+
+#[derive(Deserialize)]
+struct TrayPolicyCase {
+    #[serde(rename = "lightweightMode")]
+    lightweight_mode: bool,
+    platform: String,
+    #[serde(rename = "runMode")]
+    run_mode: u8,
+}
+
+#[derive(Deserialize)]
+struct TraySvgCase {
+    #[serde(rename = "uploadSpeed")]
+    upload_speed: Value,
+    #[serde(rename = "downloadSpeed")]
+    download_speed: Value,
+    #[serde(rename = "unitSystem")]
+    unit_system: String,
+}
+
 #[derive(Deserialize, Serialize)]
 struct Time {
     weekday: u8,
@@ -90,6 +123,12 @@ struct Expected {
     segment: Vec<f64>,
     percent: Vec<f64>,
     share: Vec<f64>,
+    #[serde(rename = "traySpeed")]
+    tray_speed: Vec<String>,
+    #[serde(rename = "trayPolicy")]
+    tray_policy: Vec<Value>,
+    #[serde(rename = "traySvg")]
+    tray_svg: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -359,6 +398,45 @@ fn main() -> Result<(), Box<dyn Error>> {
                     )
                 })
                 .collect();
+            let tray_speed: Vec<String> = cases
+                .tray_speed
+                .iter()
+                .map(|case| {
+                    tray::format_speed(
+                        number(&case.bytes),
+                        tray::ByteUnitSystem::resolve(&case.unit_system, tray::Platform::Linux),
+                    )
+                })
+                .collect();
+            let tray_policy: Vec<Value> = cases
+                .tray_policy
+                .iter()
+                .map(|case| {
+                    let platform = tray::Platform::from_node_name(&case.platform)
+                        .unwrap_or(tray::Platform::Linux);
+                    let policy = tray::resolve_desktop_background_policy(
+                        case.lightweight_mode,
+                        platform,
+                        tray::RunMode::from_setting(case.run_mode),
+                    );
+                    serde_json::json!({
+                        "keepTray": policy.keep_tray,
+                        "releaseMainWindowWhenHidden": policy.release_main_window_when_hidden,
+                    })
+                })
+                .collect();
+            let tray_svg: Vec<String> = cases
+                .tray_svg
+                .iter()
+                .map(|case| {
+                    tray::build_speedometer_svg(
+                        "<g id=\"icon\"/>",
+                        number(&case.upload_speed),
+                        number(&case.download_speed),
+                        tray::ByteUnitSystem::resolve(&case.unit_system, tray::Platform::Linux),
+                    )
+                })
+                .collect();
             let expected = Expected {
                 format,
                 speed,
@@ -370,6 +448,9 @@ fn main() -> Result<(), Box<dyn Error>> {
                 segment,
                 percent,
                 share,
+                tray_speed,
+                tray_policy,
+                tray_svg,
             };
             std::fs::write(out_path, serde_json::to_string(&expected)?)?;
             Ok(())

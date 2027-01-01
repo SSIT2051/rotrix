@@ -22,6 +22,9 @@ const formatMod = await load('src/shared/utils/format-bytes.ts')
 const limitsMod = await load('src/core/speed-limit/effective-limits.ts')
 const progressMod = await load('src/shared/utils/media-progress.ts')
 const shareMod = await load('src/shared/utils/share-ratio.ts')
+const trayIconMod = await load('src/main/platform/tray-icon.ts')
+const traySpeedMod = await load('src/main/platform/tray-speedometer.ts')
+const trayPolicyMod = await load('src/main/platform/desktop-background-policy.ts')
 const commands = (await load('src/shared/protocol/commands.ts')).Commands
 const queries = (await load('src/shared/protocol/queries.ts')).Queries
 const events = (await load('src/shared/protocol/events.ts')).Events
@@ -286,6 +289,55 @@ const catalog = {
   locales,
   enUSKeys: flattenKeys(enUS).sort(),
 }
+
+// ── Tray: speed labels, background policy and the macOS speedometer SVG ──
+const traySpeedValues = [
+  0, 1, 512, 999, 1000, 1023, 1024, 1500, 1536, 999_999, 1_048_576, 1_500_000,
+  1_048_575, 1_048_576 * 1023.5, 2.5e6, 1e9, 1.5e12, 1e15, 0.4, 0.5, 1024 * 1024 * 1024,
+]
+const traySpeedCases: unknown[] = []
+for (const bytes of traySpeedValues) {
+  for (const unitSystem of unitSystems) traySpeedCases.push({ bytes, unitSystem })
+}
+
+const trayPolicyCases: unknown[] = []
+for (const platform of ['darwin', 'win32', 'linux']) {
+  for (const runMode of [1, 2, 3]) {
+    for (const lightweightMode of [false, true]) {
+      trayPolicyCases.push({ lightweightMode, platform, runMode })
+    }
+  }
+}
+
+const traySvgCases = [
+  { uploadSpeed: 0, downloadSpeed: 0, unitSystem: 'binary' },
+  { uploadSpeed: 1536, downloadSpeed: 1_500_000, unitSystem: 'binary' },
+  { uploadSpeed: 1_500_000, downloadSpeed: 2_500_000, unitSystem: 'decimal' },
+  { uploadSpeed: 1024 * 1024 * 1024, downloadSpeed: 1e15, unitSystem: 'binary' },
+  { uploadSpeed: 0.4, downloadSpeed: 1023, unitSystem: 'decimal' },
+]
+
+caseFile.traySpeed = traySpeedCases
+caseFile.trayPolicy = trayPolicyCases
+caseFile.traySvg = traySvgCases
+
+expected.traySpeed = traySpeedCases.map((c) =>
+  trayIconMod.formatSpeed(
+    c.bytes,
+    c.unitSystem
+  )
+)
+expected.trayPolicy = trayPolicyCases.map((c) =>
+  trayPolicyMod.resolveDesktopBackgroundPolicy(c)
+)
+expected.traySvg = traySvgCases.map((c) =>
+  traySpeedMod.buildSpeedometerSvg(
+    '<g id="icon"/>',
+    c.uploadSpeed,
+    c.downloadSpeed,
+    c.unitSystem
+  )
+)
 
 writeFileSync(path.join(outDir, 'cases.json'), JSON.stringify(caseFile))
 writeFileSync(path.join(outDir, 'expected.json'), JSON.stringify(expected))

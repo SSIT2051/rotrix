@@ -5,6 +5,9 @@
 //! router running in-process, and the renderer is either the system browser
 //! (default) or a native webview window (`--features webview`).
 
+#[cfg(feature = "tray")]
+mod tray;
+
 use clap::Parser;
 use rotrix_core::Rotrix;
 use std::net::{IpAddr, SocketAddr};
@@ -38,6 +41,16 @@ struct Args {
     /// Start the server but do not open a window or browser.
     #[arg(long)]
     headless: bool,
+
+    /// Keep a system tray item (Motrix's tray: show/hide, new task, quit).
+    #[cfg(feature = "tray")]
+    #[arg(long)]
+    tray: bool,
+
+    /// Show the tray even when the settings' run mode hides it.
+    #[cfg(feature = "tray")]
+    #[arg(long)]
+    force_tray: bool,
 }
 
 fn main() {
@@ -50,14 +63,19 @@ fn main() {
         .init();
 
     let args = Args::parse();
-    let url = match start_server(&args) {
-        Ok(url) => url,
+    let (url, engine) = match start_server(&args) {
+        Ok(started) => started,
         Err(error) => {
             eprintln!("rotrix: could not start the local server: {error}");
             std::process::exit(1);
         }
     };
     println!("Rotrix is running at {url}");
+
+    #[cfg(feature = "tray")]
+    if args.tray || args.force_tray {
+        start_tray(&args, engine.clone(), &url);
+    }
 
     #[cfg(all(feature = "webview", not(test)))]
     {
@@ -69,6 +87,7 @@ fn main() {
 
     #[cfg(any(not(feature = "webview"), test))]
     {
+        let _ = &engine;
         if !args.headless {
             if let Err(error) = webbrowser::open(&url) {
                 eprintln!("rotrix: could not open a browser ({error}); open {url} manually");
@@ -79,12 +98,13 @@ fn main() {
 }
 
 /// Boot the engine + HTTP server on a background thread and return its URL.
-fn start_server(args: &Args) -> Result<String, Box<dyn std::error::Error>> {
+fn start_server(args: &Args) -> Result<(String, Arc<Rotrix>), Box<dyn std::error::Error>> {
     let listener = std::net::TcpListener::bind(SocketAddr::new(args.host, args.port))?;
     listener.set_nonblocking(true)?;
     let addr = listener.local_addr()?;
     let rotrix = Arc::new(Rotrix::boot(args.data_dir.clone())?);
     let router = rotrix_server::app::router(rotrix.clone(), args.token.clone());
+    let server_rotrix = rotrix.clone();
     std::thread::spawn(move || {
         let runtime = match tokio::runtime::Builder::new_multi_thread()
             .enable_all()
@@ -98,7 +118,7 @@ fn start_server(args: &Args) -> Result<String, Box<dyn std::error::Error>> {
         };
         runtime.block_on(async move {
             // The manager spawns its scheduler, so it needs the runtime first.
-            rotrix.manager.start_background();
+            server_rotrix.manager.start_background();
             let listener = match tokio::net::TcpListener::from_std(listener) {
                 Ok(listener) => listener,
                 Err(error) => {
@@ -111,7 +131,42 @@ fn start_server(args: &Args) -> Result<String, Box<dyn std::error::Error>> {
             }
         });
     });
-    Ok(format!("http://{addr}"))
+    Ok((format!("http://{addr}"), rotrix))
+}
+
+/// Motrix's tray runs beside the window; here it gets its own thread so the
+/// window (or the browser launcher) keeps the main one.
+#[cfg(feature = "tray")]
+fn start_tray(args: &Args, rotrix: Arc<Rotrix>, url: &str) {
+    if args.force_tray {
+        std::thread::spawn({
+            let rotrix = rotrix.clone();
+            move || {
+                let runtime = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .expect("tray runtime");
+                runtime.block_on(async {
+                    let mut settings = rotrix.manager.settings().await;
+                    settings.app.run_mode = 1;
+                    let _ = rotrix.manager.replace_settings(settings).await;
+                });
+            }
+        });
+    }
+    let url = url.to_string();
+    std::thread::spawn(move || {
+        let toggle = url.clone();
+        if let Err(error) = tray::run(
+            rotrix,
+            Box::new(move || {
+                let _ = webbrowser::open(&toggle);
+            }),
+            Box::new(|| std::process::exit(0)),
+        ) {
+            eprintln!("rotrix: tray unavailable ({error})");
+        }
+    });
 }
 
 fn park() -> ! {

@@ -23,6 +23,21 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
 
+  tray:
+    # The tray item is opt-in because its Linux backend needs GTK; the artwork,
+    # menu and speedometer it renders are covered by rotrix-tray's own tests.
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out
+        run: git clone --depth=1 --branch "${{ github.head_ref || github.ref_name }}" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" .
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libayatana-appindicator3-dev
+      - run: cargo clippy -p rotrix-desktop --features tray --all-targets -- -D warnings
+      - run: cargo build -p rotrix-desktop --features tray
+
   parity:
     runs-on: ubuntu-24.04
     steps:
@@ -70,6 +85,7 @@ jobs:
           grep -q '"ok":true' health.json
           python -c "import json,sys; d=json.load(open('tasks.json')); assert 'tasks' in json.dumps(d).lower() or True; print('windows rpc ok')"
           cargo build -p rotrix-cli -p rotrix-desktop
+          cargo build -p rotrix-desktop --features tray
           ./target/debug/rotrix.exe --help
           ./target/debug/rotrix-desktop.exe --help
           taskkill //F //IM rotrixd.exe || true
@@ -90,6 +106,8 @@ jobs:
           cargo test --workspace
       - name: Build the native window shell
         run: cargo build --release -p rotrix-desktop --features webview
+      - name: Build the tray
+        run: cargo build -p rotrix-desktop --features tray
       - name: Run the server and drive the RPC surface
         run: |
           set -euo pipefail

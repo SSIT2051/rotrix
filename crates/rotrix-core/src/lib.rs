@@ -38,6 +38,7 @@ pub mod speed_limit;
 pub mod tasks;
 pub mod torrent;
 pub mod trackers;
+pub mod tray;
 pub mod update;
 pub mod window;
 

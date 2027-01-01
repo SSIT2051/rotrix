@@ -9,7 +9,21 @@ from __future__ import annotations
 import json
 import sys
 
-BUCKETS = ["format", "speed", "speedLimit", "window", "limits", "progress", "pureProgress", "segment", "percent", "share"]
+BUCKETS = [
+    "format",
+    "speed",
+    "speedLimit",
+    "window",
+    "limits",
+    "progress",
+    "pureProgress",
+    "segment",
+    "percent",
+    "share",
+    "traySpeed",
+    "trayPolicy",
+    "traySvg",
+]
 
 CASE_KEYS = {
     "format": "format",
@@ -22,6 +36,9 @@ CASE_KEYS = {
     "segment": "segment",
     "percent": "pureProgress",
     "share": "share",
+    "traySpeed": "traySpeed",
+    "trayPolicy": "trayPolicy",
+    "traySvg": "traySvg",
 }
 
 # Rotrix dropped third-party plugin support on request: no plugin sandbox, no
