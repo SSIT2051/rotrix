@@ -9,8 +9,21 @@ snapshots they measure against.
 | Layer | Tool | Pass condition |
 | --- | --- | --- |
 | Markup | `domdiff.py` | zero differences |
-| Pixels | `compare.sh` | mean channel difference below 0.05 and under 100 pixels differing by more than 8 |
+| Pixels | `compare.py` | mean channel difference below 0.05 and under 100 pixels differing by more than 8 |
 | Behaviour | `scripts/parity/run.sh` | the RPC contract parity suite |
+
+`check.sh` runs both layers for every ported route against the committed
+captures, so the port can be verified without the original running:
+
+```sh
+cargo build -p rotrix-server && ./target/debug/rotrixd --port 29100 &
+PLAYWRIGHT_HOME=/tmp/motrix scripts/ui-port/check.sh          # all routes
+PLAYWRIGHT_HOME=/tmp/motrix scripts/ui-port/check.sh settings # one route
+```
+
+Routes whose pixels depend on live state (the dashboard prints counters and the
+current speed) are compared for structure only; their reference screenshot is
+kept for eyeballing.
 
 `domdiff.py` walks both documents in order and compares, node by node: tag,
 `data-slot`, `class`, and every `data-*` / `role` attribute. Those attributes
@@ -22,8 +35,12 @@ while the port writes them as inner HTML.
 ## Fixtures
 
 `fixtures/*.html` are `#root` snapshots of the running original, captured with
-the harness below. They are the authority for markup; regenerate them only when
-the upstream renderer changes.
+the harness below, and `reference/*.png` are the matching screenshots. They are
+the authority for markup and pixels; regenerate them only when the upstream
+renderer changes.
+
+`assets.py` vendors the renderer's artwork (webp tiles, fonts, logo, the built
+`app.css`) into `crates/rotrix-ui/assets/motrix`, where `assets.rs` embeds it.
 
 ## Capture
 
@@ -48,6 +65,13 @@ up as a spurious difference.
 ```sh
 python3 scripts/ui-port/domdiff.py scripts/ui-port/fixtures/root.html /tmp/ui/port/root.html
 python3 scripts/ui-port/compare.py /tmp/ui/ref/root.png /tmp/ui/port/root.png
+```
+
+`tree.py` prints the `#root` subtree of a capture, which is how a mismatch is
+located before reading the diff:
+
+```sh
+python3 scripts/ui-port/tree.py scripts/ui-port/fixtures/settings.html
 ```
 
 `extract.py` regenerates `crates/rotrix-ui/src/motrix/{classes,icons}.rs` from the

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Compare the ported renderer's DOM with the original's, node by node.
 
-    python3 scripts/ui-port/domdiff.py reference.html candidate.html
+    python3 scripts/ui-port/domdiff.py reference.html candidate.html [--skip SLOT]
 
 Prints the first differences in document order: tag, `data-slot` and class
-attribute. Text and volatile attributes (`id`, `aria-*` ids, inline `srcset`)
+attribute. `--skip` drops the subtrees rooted at a `data-slot`, which is how the
+shared sidebar is left out when one route's panel is compared. Text and volatile attributes (`id`, `aria-*` ids, inline `srcset`)
 are ignored, so what is compared is exactly the structure and styling that
 decide the layout.
 """
@@ -63,12 +64,26 @@ class Builder(HTMLParser):
 
 
 def load(path: Path) -> Node:
+    """Parse a page, comparing what the renderer mounts rather than the frame.
+
+    Both sides are full documents, but only the `#root` subtree is the
+    renderer's output; the head, the boot script and the surrounding shell are
+    the same on both sides and would only add noise.
+    """
     builder = Builder()
     builder.feed(path.read_text())
+    nodes: list[Node] = []
+    flatten(builder.root, nodes)
+    for node in nodes:
+        if node.attrs.get("id") == "root":
+            return node
     return builder.root
 
 
 IGNORED = {"script", "style"}
+
+
+SKIP_SLOTS: set[str] = set()
 
 
 def flatten(node: Node, out: list[Node]) -> None:
@@ -76,6 +91,8 @@ def flatten(node: Node, out: list[Node]) -> None:
         if not isinstance(child, Node) or child.tag in IGNORED:
             continue
         if "hidden" in child.attrs:
+            continue
+        if child.attrs.get("data-slot") in SKIP_SLOTS:
             continue
         out.append(child)
         # Icon bodies are compared as whole elements; the original inlines the
@@ -113,10 +130,20 @@ def path_of(node: Node) -> str:
 
 
 def main() -> int:
-    if len(sys.argv) != 3:
+    paths = []
+    skip_next = False
+    for value in sys.argv[1:]:
+        if skip_next:
+            SKIP_SLOTS.add(value)
+            skip_next = False
+        elif value == "--skip":
+            skip_next = True
+        elif not value.startswith("--"):
+            paths.append(value)
+    if len(paths) != 2:
         print(__doc__, file=sys.stderr)
         return 2
-    reference, candidate = Path(sys.argv[1]), Path(sys.argv[2])
+    reference, candidate = Path(paths[0]), Path(paths[1])
     ref_nodes: list[Node] = []
     cand_nodes: list[Node] = []
     flatten(load(reference), ref_nodes)

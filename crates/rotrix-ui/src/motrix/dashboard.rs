@@ -1,6 +1,6 @@
 //! The dashboard route: seven tiles in the original 4-column grid.
 
-use super::{classes, icons, shell};
+use super::{classes, icons, shell, t};
 use crate::{Page, ViewData};
 use leptos::prelude::*;
 use rotrix_core::format::{format_byte_parts, ByteValue, UnitSystem};
@@ -41,16 +41,6 @@ fn number(value: &Value, key: &str) -> u64 {
                 .or_else(|| value.as_f64().map(|float| float.max(0.0) as u64))
         })
         .unwrap_or(0)
-}
-
-/// Locale lookup with the English fallback Motrix's catalogue provides.
-fn t(data: &ViewData, key: &str, fallback: &str) -> String {
-    let value = data.t(key);
-    if value == key {
-        fallback.to_string()
-    } else {
-        value
-    }
 }
 
 fn text<'a>(value: &'a Value, key: &str) -> &'a str {

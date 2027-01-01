@@ -9,6 +9,7 @@
 pub mod classes;
 pub mod dashboard;
 pub mod icons;
+pub mod settings;
 
 use crate::{is_rtl, Page, ViewData};
 use leptos::prelude::*;
@@ -21,6 +22,16 @@ const CHROME_HEIGHT: &str = "height: 40px; display: flex; align-items: center; p
 const LOGO_MASK: &str = "mask-image: url(/assets/motrix/mo-logo.svg); mask-position: center center; mask-repeat: no-repeat; mask-size: contain;";
 
 const SIDEBAR_VARS: &str = "--sidebar-width: 12.5rem; --sidebar-width-icon: 3rem;";
+
+/// Locale lookup with the English fallback Motrix's catalogue provides.
+pub(crate) fn t(data: &ViewData, key: &str, fallback: &str) -> String {
+    let value = data.t(key);
+    if value == key {
+        fallback.to_string()
+    } else {
+        value
+    }
+}
 
 pub(crate) fn icon(name: &str, body: &str, class: &str) -> impl IntoView + use<> {
     let class = class.to_string();
@@ -335,13 +346,13 @@ fn sidebar(data: &ViewData) -> impl IntoView {
     }
 }
 
-/// The page frame every route shares: chrome, sidebar and the inset panel.
-pub fn shell(
-    data: &ViewData,
-    title: String,
-    actions: AnyView,
-    content: AnyView,
-) -> impl IntoView + use<> {
+/// The frame every route shares: chrome, sidebar and the inset panel stack.
+///
+/// `inner` is what fills the panel container, so a route that nests its own
+/// wrappers (settings has no scroll area around its grid) passes them itself.
+/// `surface` picks the inset styling: the dashboard lets the sidebar background
+/// show through its floating tiles, every other route sits on an inset card.
+pub fn page_frame(data: &ViewData, surface: bool, inner: AnyView) -> impl IntoView + use<> {
     view! {
         <div
             data-slot="sidebar-wrapper"
@@ -351,29 +362,85 @@ pub fn shell(
         >
             {window_chrome()}
             {sidebar(data)}
-            <main data-slot="sidebar-inset" class=classes::SIDEBAR_WRAPPER_SIDEBAR_INSET>
+            <main
+                data-slot="sidebar-inset"
+                class=if surface {
+                    classes::SIDEBAR_WRAPPER_SIDEBAR_INSET__2
+                } else {
+                    classes::SIDEBAR_WRAPPER_SIDEBAR_INSET
+                }
+            >
                 <div class=classes::SIDEBAR_INSET_DIV>
                     <div class=classes::SIDEBAR_INSET_DIV__2>
-                        <div class=classes::SIDEBAR_INSET_DIV__4>
-                            <header data-slot="panel-shell-header" class=classes::SIDEBAR_INSET_PANEL_SHELL_HEADER__2>
-                                <div class=classes::PANEL_SHELL_HEADER_DIV>
-                                    <h1 class=classes::PANEL_SHELL_HEADER_H1>{title}</h1>
-                                </div>
-                                <div data-slot="panel-shell-actions" class=classes::PANEL_SHELL_HEADER_PANEL_SHELL_ACTIONS__2>
-                                    {actions}
-                                </div>
-                            </header>
-                            <div class=classes::SIDEBAR_INSET_DIV__13>
-                                <div class=classes::SIDEBAR_INSET_DIV__14>
-                                    <div class=classes::SIDEBAR_INSET_DIV__15>{content}</div>
-                                </div>
-                            </div>
-                        </div>
+                        <div class=classes::SIDEBAR_INSET_DIV__4>{inner}</div>
                     </div>
                 </div>
             </main>
         </div>
     }
+}
+
+/// A panel header: the route's title and its actions.
+fn panel_header(
+    title: String,
+    actions: AnyView,
+    header: &'static str,
+    bar: &'static str,
+) -> impl IntoView + use<> {
+    view! {
+        <header data-slot="panel-shell-header" class=header>
+            <div class=classes::PANEL_SHELL_HEADER_DIV>
+                <h1 class=classes::PANEL_SHELL_HEADER_H1>{title}</h1>
+            </div>
+            <div data-slot="panel-shell-actions" class=bar>
+                {actions}
+            </div>
+        </header>
+    }
+}
+
+/// The dashboard frame: header, then a scroll area holding the tile grid.
+pub fn shell(
+    data: &ViewData,
+    title: String,
+    actions: AnyView,
+    content: AnyView,
+) -> impl IntoView + use<> {
+    let inner = view! {
+        {panel_header(
+            title,
+            actions,
+            classes::SIDEBAR_INSET_PANEL_SHELL_HEADER__2,
+            classes::PANEL_SHELL_HEADER_PANEL_SHELL_ACTIONS__2,
+        )}
+        <div class=classes::SIDEBAR_INSET_DIV__13>
+            <div class=classes::SIDEBAR_INSET_DIV__14>
+                <div class=classes::SIDEBAR_INSET_DIV__15>{content}</div>
+            </div>
+        </div>
+    }
+    .into_any();
+    page_frame(data, false, inner)
+}
+
+/// A frame for a route whose panel body is its own scroll container.
+pub fn panel(
+    data: &ViewData,
+    title: String,
+    actions: AnyView,
+    body: AnyView,
+) -> impl IntoView + use<> {
+    let inner = view! {
+        {panel_header(
+            title,
+            actions,
+            classes::SIDEBAR_INSET_PANEL_SHELL_HEADER,
+            classes::PANEL_SHELL_HEADER_PANEL_SHELL_ACTIONS,
+        )}
+        {body}
+    }
+    .into_any();
+    page_frame(data, true, inner)
 }
 
 /// Render one route of the ported renderer to a complete HTML document.
@@ -395,7 +462,10 @@ pub fn render(data: &ViewData) -> String {
         "auto" | "" => "gray",
         other => other,
     };
-    let body = dashboard::page(data).into_any();
+    let body = match data.page {
+        Page::Settings => settings::page(data).into_any(),
+        _ => dashboard::page(data).into_any(),
+    };
     let boot = data.boot_json.clone();
     let class = format!("platform-linux window-main {}", theme_class(&theme));
 
