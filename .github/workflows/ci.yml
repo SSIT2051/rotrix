@@ -90,6 +90,46 @@ jobs:
           ./target/debug/rotrix-desktop.exe --help
           taskkill //F //IM rotrixd.exe || true
 
+      - name: Open the real window and screenshot it
+        shell: pwsh
+        run: |
+          $env:ROTRIX_HOME = "$env:RUNNER_TEMP\rotrix-gui"
+          cargo build --release -p rotrix-desktop --features webview
+          $app = Start-Process -FilePath ".\target\release\rotrix-desktop.exe" `
+            -ArgumentList "--port","29201","--window-probe","probe.json" -PassThru
+          $probe = $null
+          for ($i = 0; $i -lt 90; $i++) {
+            if (Test-Path probe.json) {
+              try { $probe = Get-Content probe.json -Raw | ConvertFrom-Json } catch { }
+              if ($probe) { break }
+            }
+            Start-Sleep -Seconds 1
+          }
+          if (-not $probe) { Stop-Process -Id $app.Id -Force; throw "no window probe" }
+          $probe | ConvertTo-Json -Compress
+          if ($probe.webview -ne "created") { throw "webview was not created" }
+          if ($probe.width -lt 720 -or $probe.height -lt 480) { throw "window too small" }
+          Start-Sleep -Seconds 8
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bitmap = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
+          $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+          $graphics.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+          $bitmap.Save("$PWD\windows-gui.png")
+          $graphics.Dispose(); $bitmap.Dispose()
+          $size = (Get-Item .\windows-gui.png).Length
+          Write-Host "screenshot bytes: $size"
+          if ($size -lt 20000) { Stop-Process -Id $app.Id -Force; throw "screenshot looks empty" }
+          curl.exe -fsS http://127.0.0.1:29201/healthz
+          Stop-Process -Id $app.Id -Force
+      - name: Upload the Windows window screenshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-gui
+          path: |
+            windows-gui.png
+            probe.json
+
   macos:
     runs-on: macos-latest
     steps:
@@ -121,3 +161,42 @@ jobs:
           curl -fsS -X POST http://127.0.0.1:29177/rpc/query/query:getSettings -H 'content-type: application/json' -d '{}'
           curl -fsS http://127.0.0.1:29177/ | grep -q Dashboard
           kill %1 || true
+      - name: Open the real window and screenshot it
+        run: |
+          set -euo pipefail
+          export ROTRIX_HOME="$RUNNER_TEMP/rotrix-gui"
+          ./target/release/rotrix-desktop --port 29201 --window-probe probe.json &
+          app=$!
+          for _ in $(seq 1 90); do
+            if [ -s probe.json ]; then break; fi
+            sleep 1
+          done
+          cat probe.json
+          python3 - <<'PY'
+          import json
+          report = json.load(open("probe.json"))
+          assert report["webview"] == "created", report
+          assert report["platform"] == "macos", report
+          assert report["width"] >= 720 and report["height"] >= 480, report
+          print("macOS window ok:", report)
+          PY
+          sleep 8
+          screencapture -x macos-gui.png || true
+          python3 - <<'PY'
+          import struct
+          with open("macos-gui.png", "rb") as handle:
+              header = handle.read(33)
+          assert header[:8] == b"\x89PNG\r\n\x1a\n", header[:8]
+          width, height = struct.unpack(">II", header[16:24])
+          assert width >= 800 and height >= 600, (width, height)
+          print("macOS screenshot:", width, "x", height)
+          PY
+          curl -fsS http://127.0.0.1:29201/healthz
+          kill $app || true
+      - name: Upload the macOS window screenshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-gui
+          path: |
+            macos-gui.png
+            probe.json

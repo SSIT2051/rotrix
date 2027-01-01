@@ -42,6 +42,12 @@ struct Args {
     #[arg(long)]
     headless: bool,
 
+    /// Write a JSON report once the native window and webview exist, then keep
+    /// running. Used by the Windows and macOS smoke jobs to prove the GUI
+    /// really opened on those platforms.
+    #[arg(long)]
+    window_probe: Option<PathBuf>,
+
     /// Keep a system tray item (Motrix's tray: show/hide, new task, quit).
     #[cfg(feature = "tray")]
     #[arg(long)]
@@ -80,7 +86,7 @@ fn main() {
     #[cfg(all(feature = "webview", not(test)))]
     {
         if !args.headless {
-            run_webview(&url);
+            run_webview(&url, args.window_probe.clone());
         }
         park();
     }
@@ -176,7 +182,7 @@ fn park() -> ! {
 }
 
 #[cfg(feature = "webview")]
-fn run_webview(url: &str) {
+fn run_webview(url: &str, probe: Option<PathBuf>) {
     use tao::dpi::LogicalSize;
     use tao::event_loop::{ControlFlow, EventLoop};
     use tao::window::WindowBuilder;
@@ -218,6 +224,19 @@ fn run_webview(url: &str) {
             park();
         }
     };
+
+    if let Some(path) = probe.as_ref() {
+        let size = window.inner_size();
+        let report = format!(
+            "{{\"platform\":\"{}\",\"url\":\"{url}\",\"title\":\"Rotrix\",\"width\":{},\"height\":{},\"webview\":\"created\"}}",
+            std::env::consts::OS,
+            size.width,
+            size.height
+        );
+        if let Err(error) = std::fs::write(path, report) {
+            eprintln!("rotrix: could not write the window probe ({error})");
+        }
+    }
 
     event_loop.run(move |_event, _target, control_flow| {
         *control_flow = ControlFlow::Wait;
