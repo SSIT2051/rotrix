@@ -26,6 +26,8 @@ const trayIconMod = await load('src/main/platform/tray-icon.ts')
 const traySpeedMod = await load('src/main/platform/tray-speedometer.ts')
 const trayPolicyMod = await load('src/main/platform/desktop-background-policy.ts')
 const mediaUrlMod = await load('src/shared/lib/media-url.ts')
+const downloadSourceMod = await load('src/shared/lib/download-source.ts')
+const sourceAdmissionMod = await load('src/core/task/source-admission.ts')
 const commands = (await load('src/shared/protocol/commands.ts')).Commands
 const queries = (await load('src/shared/protocol/queries.ts')).Queries
 const events = (await load('src/shared/protocol/events.ts')).Events
@@ -451,6 +453,142 @@ const mediaUrls = [
   'https://www.instagram.com/',
   'https://www.tiktok.com/',
 ]
+
+const hash = 'a03e3f9a05341aa336e9d9d3f06b33cddafe0bdc'
+const hex20 = 'a'.repeat(40)
+const v2 = `1220${'b'.repeat(64)}`
+const longUnicode = '界'.repeat(2000)
+const downloadSources = [
+  'https://example.com/a.bin',
+  'http://example.com',
+  'http://example.com/',
+  'HTTPS://EXAMPLE.COM:443/a',
+  'https://example.com:8443/a?b=c#d',
+  'http://example.com:80/a',
+  'https://example.com/a//b?x=%2f&x=%2F&empty=&plus=+&space=%20&nested=%252F',
+  'HTTPS://EXAMPLE.COM:443/文件?键=值&sig=a%2Fb%5Cc',
+  'https://例子.测试/a',
+  'https://example.com/a?x=one\\two',
+  'https://example.com/a?x=%00%0D%0A#view',
+  'http://[::1]:8080/file',
+  'http://[::1]/file',
+  'http://[2001:db8::1]:443/x',
+  'ftp://example.com/file.zip',
+  'https://example.com./a',
+  'https://example.com',
+  'https://example.com?',
+  'https://example.com/?',
+  'https://example.com/?a=b',
+  'https://example.com/#frag',
+  'https://example.com/a#',
+  'https://example.com/a#a?b',
+  'https://a/a b',
+  'https://a/a<b',
+  'https://a/a>b',
+  'https://a/a"b',
+  'https://a/a`b',
+  'https://a/a{b}',
+  'https://a/a|b',
+  'https://a/a^b',
+  'https://a/file%ZZ',
+  'https://a/100%/a',
+  'https://a/%',
+  'https://a/%2',
+  'https://a/%2f%2F',
+  'https://a/a/../b',
+  'https://a/%2e%2e/b',
+  'https://a/./b',
+  'https://a/dir\\file',
+  'https://good.test\\@other.test/a',
+  'https://a/dir\\file?sig=%2f+%252F',
+  'http://127.1/a',
+  'http://0x7f000001/a',
+  'http://127.0.0.1/a',
+  'http://2130706433/a',
+  'https://user:pass@a/f',
+  'https://@a/f',
+  'https://user@a/f',
+  'https://a@b@c/f',
+  'file:///tmp/a',
+  'ftps://a/f',
+  'sftp://a/f',
+  'javascript:alert(1)',
+  'data:text/plain,hi',
+  'example.com/a',
+  '/relative/path',
+  '',
+  '   ',
+  ' https://a/f',
+  'https://a/f ',
+  'https://a:70000/f',
+  'https://a:0/f',
+  'https://a:65535/f',
+  'https://a:/f',
+  'https://[:::1]/a',
+  'https://[::1/a',
+  'https:/example.com/a',
+  'https:example.com/a',
+  'https:////example.com/a',
+  'https:///example.com/a',
+  'https://',
+  'https://?x',
+  'https://#x',
+  'mailto:a@b.c',
+  'https://a/\tfile',
+  'https://a/\u007ffile',
+  'https://a/a\u0085b',
+  `https://example.com/${longUnicode}`,
+  `https://example.com/?q=${longUnicode}`,
+  `https://example.com/#${longUnicode}`,
+  `magnet:?xt=urn:btih:${hash}`,
+  `magnet:?xt=urn:btih:${hex20}&tr=x&tr=y`,
+  `MAGNET:?xt=urn:btih:${hash.toUpperCase()}`,
+  'magnet:?xt=urn:btih:MFRGGZDFMZTWQ2LKNNWG23TPOBYXE43U',
+  `magnet:?xt=urn:btmh:${v2}`,
+  `magnet:?xt=urn:btih:${hash}&xt=urn:btmh:${v2}`,
+  `magnet:?xt=urn:btih:${hash}&dn=name&so=1-2,4`,
+  'magnet:?xt=urn:btih:bad',
+  `magnet:?xt=urn:btih:${hash}#frag`,
+  'magnet:?dn=name',
+  `magnet:?xt=urn:btih:${hash}&so=2-1`,
+  `magnet:?xt=urn:btih:${hash}&so=1&so=2`,
+  `magnet:?xt=urn:btih:${hash}&tr=%ZZ`,
+  `magnet:?xt=urn:btih:${hash}&xt=urn:btih:${'c'.repeat(40)}`,
+  `magnet:?xt=urn:btih:${'%20'}${hash}`,
+  `magnet:?xt=urn:btih:${hash}${'%0A'}`,
+  `magnet:?xt=urn:btih:${hash}&x.pe=1.2.3.4:6881`,
+  `magnet:?xt=urn:btih:${hash}&ws=https%3A%2F%2Fcdn.example%2Ff`,
+  `magnet:?xt=urn:btih:${hash}&unknown=1`,
+  `magnet:?xt=urn:btfmt:${hash}`,
+  `magnet:?xt=urn:btih:${hash}&dn=%E7%95%8C`,
+]
+const sourceLists = [
+  ['https://a/f.bin'],
+  ['https://a/f.bin', 'http://b/f.bin', 'https://c/f.bin'],
+  ['https://a/f.bin', 'ftp://b/f.bin'],
+  [`magnet:?xt=urn:btih:${hash}`],
+  [`magnet:?xt=urn:btih:${hash}`, 'https://a/f.bin'],
+  ['https://a/f.bin', 'javascript:alert(1)'],
+  ['https://a/f.bin', 'magnet:?xt=urn:btih:bad'],
+  [],
+  Array.from({ length: 129 }, (_, index) => `https://a/${index}.bin`),
+  Array.from({ length: 128 }, (_, index) => `https://a/${index}.bin`),
+  ['ftp://a/f.bin', 'ftps://b/f.bin'],
+  ['https://a/f.bin', 'https://a/f.bin?a=1'],
+]
+
+caseFile.downloadSources = downloadSources
+caseFile.sourceLists = sourceLists
+expected.downloadSources = downloadSources.map((uri) =>
+  downloadSourceMod.analyzeDownloadSource(uri)
+)
+expected.sourceLists = sourceLists.map((uris) => {
+  try {
+    return { status: 'ok', sources: sourceAdmissionMod.admitDownloadSources(uris) }
+  } catch (error) {
+    return { status: 'error', details: error.details }
+  }
+})
 
 caseFile.traySpeed = traySpeedCases
 caseFile.trayPolicy = trayPolicyCases

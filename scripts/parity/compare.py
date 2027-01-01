@@ -26,6 +26,8 @@ BUCKETS = [
     "mediaClassify",
     "mediaSite",
     "mediaYouTube",
+    "downloadSources",
+    "sourceLists",
 ]
 
 CASE_KEYS = {
@@ -45,6 +47,8 @@ CASE_KEYS = {
     "mediaClassify": "mediaUrls",
     "mediaSite": "mediaUrls",
     "mediaYouTube": "mediaUrls",
+    "downloadSources": "downloadSources",
+    "sourceLists": "sourceLists",
 }
 
 # Rotrix dropped third-party plugin support on request: no plugin sandbox, no

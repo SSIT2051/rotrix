@@ -19,6 +19,8 @@ with `rotrix-parity` over generated cases:
 | Event catalogue | `src/shared/protocol/events.ts` | 85 names |
 | Locale list | `src/shared/constants/locales.ts` | 27 codes |
 | en-US keys | `src/shared/locales/en-US.json` | 2,633 keys |
+| Download source admission | `src/shared/lib/download-source.ts`, `src/core/task/source-admission.ts` | 102 URLs, 12 mirror lists |
+| Magnet identity rules | `@motrix/torrent/magnet` (via `analyzeDownloadSource`) | included in the 102 URLs |
 
 ## Verified over HTTP
 
@@ -38,6 +40,24 @@ segmented transfers, resume after pause, HTTP error surfacing, filename parsing
 (RFC 6266), settings repair, speed-limit maths, i18n fallback and RTL, SSR
 pages, RPC dispatch, auth, the event socket, and task persistence across
 restarts.
+
+## Download source admission
+
+`rotrix_core::download_source` ports `analyzeDownloadSource` (`src/shared/lib/download-source.ts`)
+and `admitDownloadSources` / `admitHttpSource` (`src/core/task/source-admission.ts`).
+The representation rules are diffed case by case against the TypeScript: 102 URLs
+(including IDN hosts, IPv6 literals, legacy IPv4 spellings, percent and dot-segment
+rewrites, backslashes, unescaped specials, credentials, oversized encoded Unicode and
+27 magnet shapes) plus 12 mirror lists that exercise `tooManySources`, `mixedProtocols`
+and per-index failures. `patches` in `scripts/parity/motrix-side.mts` load
+`src/shared/lib/download-source.ts` directly, and it now resolves: Motrix declares
+`@motrix/torrent` in `package.json`, so the harness installs that package instead of
+relying on `node_modules` from a full `npm install`.
+
+`TaskManager::add_task` admits the whole list before any engine or save-directory work
+and downloads the admitted `requestUrl`; a resolved media stream is admitted again with
+stage `resolution`, the way Motrix does. Refusals name Motrix's error key,
+`task.add.sourceErrors.<reason>`.
 
 ## Deliberately not ported
 
@@ -66,7 +86,6 @@ channel still fails parity.
 | Speed test providers | `src/shared/schemas/speed-limit.ts` | Settings shape only; no measurement client |
 | Tray | `src/main/platform/{tray,tray-icon,tray-speedometer,desktop-background-policy}.ts`, `src/main/menu/contributions/tray.ts` | `rotrix_core::tray` ports the background policy (tray kept, window released), `formatSpeed` and `buildSpeedometerSvg`, and `rotrix-tray` renders Motrix's own artwork with `resvg`, keeps the nine-item menu in registry order and, behind `--features tray`, drives a real `tray-icon` item: engine-active artwork, macOS speedometer, settings-driven colour and run mode. Parity diffs 42 speed labels, 18 policy combinations and 5 speedometer SVGs against Motrix's TypeScript |
 | Windows/macOS execution | — | The Windows job builds with mingw, boots `rotrixd.exe` on `windows-latest` and drives `/healthz`, `query:listTasks`, `query:getSettings` and the dashboard; the macOS job builds the tray and the webview shell on `macos-latest` and drives the same RPC surface. Neither runs the GUI, so window behaviour is only exercised on Linux |
-| Download source admission | `src/shared/lib/download-source.ts`, `src/core/task/source-admission.ts` | Not ported. Motrix's analyzer imports `@motrix/torrent/magnet`, which no file in its tree provides and no `tsconfig` path maps, so the rules cannot be read through `tsx` and diffed; Rotrix trims the URI and relies on the engine's own scheme checks, and rejects anything it cannot classify with `invalidArguments` |
 
 Everything else in Motrix's channel catalogue answers with real work: the probe
 reports **211 channels, 0 notPorted, 0 unknown, 133 ok, 78 invalid** (a 400 for

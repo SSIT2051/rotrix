@@ -33,6 +33,10 @@ struct Cases {
     tray_svg: Vec<TraySvgCase>,
     #[serde(rename = "mediaUrls")]
     media_urls: Vec<String>,
+    #[serde(rename = "downloadSources")]
+    download_sources: Vec<String>,
+    #[serde(rename = "sourceLists")]
+    source_lists: Vec<Vec<String>>,
 }
 
 #[derive(Deserialize)]
@@ -137,6 +141,10 @@ struct Expected {
     media_site: Vec<bool>,
     #[serde(rename = "mediaYouTube")]
     media_youtube: Vec<bool>,
+    #[serde(rename = "downloadSources")]
+    download_sources: Vec<Value>,
+    #[serde(rename = "sourceLists")]
+    source_lists: Vec<Value>,
 }
 
 #[derive(Serialize)]
@@ -445,6 +453,47 @@ fn main() -> Result<(), Box<dyn Error>> {
                     )
                 })
                 .collect();
+            let download_sources: Vec<Value> = cases
+                .download_sources
+                .iter()
+                .map(|uri| {
+                    serde_json::to_value(rotrix_core::download_source::analyze_download_source(
+                        uri,
+                        &rotrix_core::download_source::ALL_PROTOCOLS,
+                    ))
+                    .unwrap_or(Value::Null)
+                })
+                .collect();
+            let source_lists: Vec<Value> = cases
+                .source_lists
+                .iter()
+                .map(|uris| {
+                    match rotrix_core::download_source::admit_download_sources(
+                        uris,
+                        "input",
+                        &rotrix_core::download_source::ALL_PROTOCOLS,
+                    ) {
+                        Ok(sources) => {
+                            let sources: Vec<Value> = sources
+                                .iter()
+                                .map(|source| {
+                                    serde_json::json!({
+                                        "status": "accepted",
+                                        "protocol": source.protocol,
+                                        "sourceUrl": source.source_url,
+                                        "requestUrl": source.request_url,
+                                        "host": source.host,
+                                    })
+                                })
+                                .collect();
+                            serde_json::json!({ "status": "ok", "sources": sources })
+                        }
+                        Err(details) => {
+                            serde_json::json!({ "status": "error", "details": details })
+                        }
+                    }
+                })
+                .collect();
             let media_classify: Vec<String> = cases
                 .media_urls
                 .iter()
@@ -484,6 +533,8 @@ fn main() -> Result<(), Box<dyn Error>> {
                 media_classify,
                 media_site,
                 media_youtube,
+                download_sources,
+                source_lists,
             };
             std::fs::write(out_path, serde_json::to_string(&expected)?)?;
             Ok(())

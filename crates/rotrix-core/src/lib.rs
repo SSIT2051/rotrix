@@ -18,6 +18,7 @@
 pub mod aria2;
 pub mod bt_engine;
 pub mod dirs;
+pub mod download_source;
 pub mod events;
 pub mod format;
 pub mod graphics_recovery;

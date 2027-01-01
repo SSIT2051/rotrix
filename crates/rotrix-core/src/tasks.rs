@@ -356,9 +356,27 @@ impl TaskManager {
         if uris.is_empty() {
             return Err(TaskError::Invalid("no uri".into()));
         }
+        // Motrix admits the source list before any engine or save-directory work
+        // and then downloads the admitted `requestUrl`, never the raw input.
+        let admitted = crate::download_source::admit_download_sources(
+            &uris,
+            "input",
+            &crate::download_source::ALL_PROTOCOLS,
+        )
+        .map_err(|failure| {
+            TaskError::Invalid(format!(
+                "task.add.sourceErrors.{} (stage {}, source {})",
+                failure.diagnostic.reason.as_str(),
+                failure.stage,
+                failure.index
+            ))
+        })?;
+        let mut uris: Vec<String> = admitted
+            .into_iter()
+            .map(|source| source.request_url)
+            .collect();
         let settings = self.settings.read().await.clone();
         let mut options = options;
-        let mut uris = uris;
         // A video page is not a file: hand it to the extractor, which answers
         // with the stream URL and a title to save it under.
         if let Some(first) = uris.first().cloned() {
@@ -372,7 +390,20 @@ impl TaskManager {
                         }
                         other => TaskError::Invalid(other.to_string()),
                     })?;
-                uris = vec![stream.url];
+                // The resolved stream is admitted again, the way Motrix's
+                // `admitHttpSource(..., 'resolution')` does.
+                let stream_url =
+                    crate::download_source::admit_http_source(&stream.url, "resolution").map_err(
+                        |failure| {
+                            TaskError::Invalid(format!(
+                                "task.add.sourceErrors.{} (stage {}, source {})",
+                                failure.diagnostic.reason.as_str(),
+                                failure.stage,
+                                failure.index
+                            ))
+                        },
+                    )?;
+                uris = vec![stream_url];
                 if options.filename.is_none() {
                     options.filename = Some(stream.filename);
                 }
@@ -1471,6 +1502,54 @@ mod tests {
             .expect("task restored after restart");
         assert_eq!(restored.filename, task.filename);
         assert_eq!(restored.status, TaskStatus::Paused);
+    }
+
+    #[tokio::test]
+    async fn add_task_downloads_the_admitted_request_url() {
+        let (manager, _dir) = manager().await;
+        let task = manager
+            .add_task(
+                vec!["HTTPS://EXAMPLE.COM:443/a?b=%2f".into()],
+                AddTaskOptions::default(),
+            )
+            .await
+            .expect("a canonical web URL is admitted");
+        assert_eq!(task.uris, vec!["https://example.com/a?b=%2f".to_string()]);
+    }
+
+    #[tokio::test]
+    async fn add_task_refuses_sources_motrix_refuses() {
+        let (manager, _dir) = manager().await;
+        for (uri, reason) in [
+            ("javascript:alert(1)", "unsupportedProtocol"),
+            ("https://user:pass@a/f", "credentialsInUrl"),
+            ("https://a/a/../b", "ambiguousStructure"),
+            ("magnet:?xt=urn:btih:bad", "invalidMagnet"),
+            ("https://a:70000/f", "invalidPort"),
+        ] {
+            let error = manager
+                .add_task(vec![uri.into()], AddTaskOptions::default())
+                .await
+                .expect_err("admission refuses it");
+            assert!(
+                error.to_string().contains(reason),
+                "{uri} -> {error} (want {reason})"
+            );
+        }
+        assert!(manager.list_tasks(None, None).await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn add_task_refuses_mixed_protocol_mirrors() {
+        let (manager, _dir) = manager().await;
+        let error = manager
+            .add_task(
+                vec!["https://a/f.bin".into(), "ftp://b/f.bin".into()],
+                AddTaskOptions::default(),
+            )
+            .await
+            .expect_err("families cannot mix");
+        assert!(error.to_string().contains("mixedProtocols"), "{error}");
     }
 
     #[tokio::test]
