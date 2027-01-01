@@ -2,9 +2,15 @@ name: CI
 
 on:
   push:
-    branches: ["**"]
+    # Feature branches are covered by their pull request, so pushing to one does
+    # not start a second identical run that cancels the first mid-flight.
+    branches: ["main", "master"]
   pull_request:
   workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
 
 # This repository stores SHA-256 object ids, and `actions/checkout` asks git for
 # protocol v2, which the server answers with "mismatched algorithms" here. A
