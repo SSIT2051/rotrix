@@ -29,14 +29,29 @@ surface against the original's own code rather than against a description of it.
 
 ## Download
 
-[Releases](https://github.com/SSIT2051/rotrix/releases) carry Linux and Windows
-binaries built by `.github/workflows/release.yml`:
+[Releases](https://github.com/SSIT2051/rotrix/releases) carry Linux, Windows and
+macOS builds from `.github/workflows/release.yml`:
 
 | File | Contents |
 | --- | --- |
+| `rotrix-<version>-x86_64.AppImage` | one file, no install: run it and the app opens |
+| `rotrix_<version>_amd64.deb` | Debian/Ubuntu package (menu entry, icon, `/usr/bin` tools) |
+| `rotrix-<version>-1.x86_64.rpm` | Fedora/openSUSE package |
 | `rotrix-<version>-linux-x86_64.tar.gz` | `rotrixd`, `rotrix`, `rotrix-desktop`, `rotrix-desktop-webview`, licence and notices |
 | `rotrix-<version>-windows-x86_64.zip` | the same as `.exe`, plus `WebView2Loader.dll` for the native window |
-| `rotrix-<version>-<platform>.*.sha256` | checksum for each archive |
+| `rotrix-<version>-macos-arm64.tar.gz`, `rotrix-<version>-macos-x86_64.tar.gz` | the same binaries for Apple silicon and Intel |
+| `rotrix-<version>-<platform>.*.sha256`, `SHA256SUMS` | checksums |
+
+Installing on Linux:
+
+```bash
+chmod +x rotrix-0.2.1-x86_64.AppImage && ./rotrix-0.2.1-x86_64.AppImage   # no install
+sudo apt install ./rotrix_0.2.1_amd64.deb                                  # Debian, Ubuntu
+sudo dnf install ./rotrix-0.2.1-1.x86_64.rpm                               # Fedora, openSUSE
+```
+
+The AppImage and both packages need GTK 3 and WebKitGTK 4.1 for the native
+window; without them `rotrix-desktop` still opens the UI in your browser.
 
 `rotrix-desktop` opens the UI in your browser; `rotrix-desktop-webview` opens it
 in a native window (WebKitGTK on Linux, WebView2 on Windows).
@@ -44,8 +59,8 @@ in a native window (WebKitGTK on Linux, WebView2 on Windows).
 The screenshot above is the app in a native WebKitGTK window, not a mockup.
 
 ```bash
-tar -xzf rotrix-0.1.0-linux-x86_64.tar.gz
-cd rotrix-0.1.0-linux-x86_64
+tar -xzf rotrix-0.2.1-linux-x86_64.tar.gz
+cd rotrix-0.2.1-linux-x86_64
 ./rotrixd --host 127.0.0.1 --port 29100          # server + UI
 ./rotrix --url http://127.0.0.1:29100 add https://example.com/file.iso
 ./rotrix-desktop                                  # app shell in a browser
@@ -55,8 +70,11 @@ cd rotrix-0.1.0-linux-x86_64
 Verify a download before running it:
 
 ```bash
-sha256sum -c rotrix-0.1.0-linux-x86_64.tar.gz.sha256
+sha256sum -c rotrix-0.2.1-linux-x86_64.tar.gz.sha256
 ```
+
+The installers are built by `scripts/package/linux.sh`, which CI runs on every
+change (`packaging` job) and again when a tag is pushed.
 
 ## Run it
 
@@ -82,7 +100,7 @@ Data lives in `ROTRIX_HOME` (default: the platform data directory), holding
 ## Verify it
 
 ```bash
-cargo test --workspace          # 79 tests
+cargo test --workspace          # 211 tests
 cargo clippy --workspace --all-targets
 scripts/parity/run.sh           # contract parity against a Motrix checkout
 scripts/gate.sh                 # everything, plus the recorded HTTP replay

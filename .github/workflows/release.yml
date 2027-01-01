@@ -69,11 +69,47 @@ jobs:
           fi
           sha256sum "$archive" > "$archive.sha256"
           echo "asset=$archive" >> "$GITHUB_ENV"
+      # AppImage, .deb and .rpm from the same binaries, so Linux users do not
+      # have to unpack a tarball by hand.
+      - name: Package Linux installers
+        if: matrix.platform == 'linux-x86_64'
+        run: |
+          set -eu
+          sudo apt-get install -y rpm file
+          BIN_DIR="target/${{ matrix.target }}/release" \
+          WEBVIEW_BIN=target/flavours/rotrix-desktop \
+          OUT_DIR=dist \
+            bash scripts/package/linux.sh
+      - name: Smoke the installers
+        if: matrix.platform == 'linux-x86_64'
+        run: |
+          set -eu
+          deb=$(ls dist/*.deb); rpm=$(ls dist/*.rpm); image=$(ls dist/*.AppImage)
+          dpkg-deb -I "$deb" | grep -q 'Package: rotrix'
+          rpm -qpl --nosignature "$rpm" | grep -q '/usr/bin/rotrixd'
+          export ROTRIX_HOME="$RUNNER_TEMP/rotrix-home"
+          APPIMAGE_EXTRACT_AND_RUN=1 "$image" --headless --port 29179 > appimage.log 2>&1 &
+          for _ in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:29179/healthz > /dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:29179/healthz
+          curl -fsS http://127.0.0.1:29179/ | grep -q Dashboard
+          kill %1 || true
       - uses: softprops/action-gh-release@v2
         with:
           files: |
             ${{ env.asset }}
             ${{ env.asset }}.sha256
+          body_path: docs/release-notes.md
+      - uses: softprops/action-gh-release@v2
+        if: matrix.platform == 'linux-x86_64'
+        with:
+          files: |
+            dist/*.AppImage
+            dist/*.deb
+            dist/*.rpm
+            dist/SHA256SUMS
           body_path: docs/release-notes.md
 
   build-macos:

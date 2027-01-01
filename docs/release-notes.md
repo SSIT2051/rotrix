@@ -1,5 +1,39 @@
 This release was prepared by an AI agent (OpenHands) on behalf of SSIT2051.
 
+## Rotrix 0.2.1
+
+Linux installs without unpacking a tarball: this release adds an AppImage, a
+`.deb` and an `.rpm` alongside the existing archives, and every other platform
+keeps what 0.2.0 shipped.
+
+### Installers
+
+| File | Use |
+| --- | --- |
+| `rotrix-0.2.1-x86_64.AppImage` | `chmod +x` and run; nothing is installed |
+| `rotrix_0.2.1_amd64.deb` | `sudo apt install ./rotrix_0.2.1_amd64.deb` |
+| `rotrix-0.2.1-1.x86_64.rpm` | `sudo dnf install ./rotrix-0.2.1-1.x86_64.rpm` |
+| `SHA256SUMS` | checksums for the three above |
+
+All three come from `scripts/package/linux.sh` and hold the same four binaries,
+a `.desktop` entry (`Network;FileTransfer;P2P`, magnet and torrent MIME types),
+the 512 px icon in `hicolor`, and the licence, README and third-party notices in
+`/usr/share/doc/rotrix`. The AppImage `AppRun` starts the native WebKitGTK
+window when `libwebkit2gtk-4.1` is present and otherwise falls back to the
+browser shell, so the file launches on machines without WebKit.
+
+### Verification
+
+- A new `packaging` CI job builds the three installers on every push, asserts
+  the `.deb` carries `/usr/bin/rotrix-desktop-webview` and the `.rpm` carries
+  the desktop entry, boots the AppImage headless and requires `/healthz` plus
+  the dashboard page, then uploads them as build artefacts.
+- Locally: AppImage extracted and run (`{"version":"0.2.1","ok":true}`,
+  `<title>Dashboard · Rotrix</title>`), the `.deb` unpacked and `rotrixd`
+  started from it, `rpm -qpl` listing checked.
+- The tarball, Windows zip and both macOS archives are unchanged in content
+  from 0.2.0 apart from the version string.
+
 ## Rotrix 0.2.0
 
 The first release that carries everything since the initial port: a pure-Rust

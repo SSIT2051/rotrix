@@ -38,7 +38,7 @@ missing page.
 
 ## Verified by tests
 
-`cargo test --workspace` — 129 tests: engine byte-exactness for single and
+`cargo test --workspace` — 211 tests: engine byte-exactness for single and
 segmented transfers, resume after pause, HTTP error surfacing, filename parsing
 (RFC 6266), settings repair, speed-limit maths, i18n fallback and RTL, SSR
 pages, RPC dispatch, auth, the event socket, and task persistence across
