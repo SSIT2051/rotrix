@@ -491,14 +491,227 @@ fn is_inside(root: &Path, candidate: &Path) -> bool {
 }
 
 // ---------------------------------------------------------------------------
+// fs.task
+// ---------------------------------------------------------------------------
+
+pub const FS_TOO_MANY_READERS: &str = "plugin.fs.too_many_readers";
+pub const FS_CHUNK_TOO_LARGE: &str = "plugin.fs.chunk_too_large";
+pub const FS_INVALID_BASENAME: &str = "plugin.fs.invalid_basename";
+pub const FS_RENAME_TARGET_EXISTS: &str = "plugin.fs.rename_target_exists";
+
+const DEFAULT_MAX_CHUNK: usize = 16 << 20;
+const DEFAULT_MAX_READERS: usize = 3;
+const DEFAULT_READER_IDLE: std::time::Duration = std::time::Duration::from_secs(60);
+
+struct TaskReader {
+    file: Option<std::fs::File>,
+    position: u64,
+    max_length: Option<u64>,
+    delivered: u64,
+    last_used: std::time::Instant,
+}
+
+/// Scoped access to the single file a task is producing, held for the length of
+/// one hook (`fs-task.ts`). `filePath` moves with `rename`, and readers stream
+/// from an offset under a chunk cap, a reader cap and an idle timeout.
+pub struct FsTaskHost {
+    save_dir: PathBuf,
+    file_path: PathBuf,
+    max_chunk: usize,
+    max_readers: usize,
+    idle: std::time::Duration,
+    readers: BTreeMap<u64, TaskReader>,
+    next_reader: u64,
+}
+
+impl FsTaskHost {
+    pub fn new(save_dir: impl Into<PathBuf>, file_path: impl Into<PathBuf>) -> Self {
+        Self {
+            save_dir: save_dir.into(),
+            file_path: file_path.into(),
+            max_chunk: DEFAULT_MAX_CHUNK,
+            max_readers: DEFAULT_MAX_READERS,
+            idle: DEFAULT_READER_IDLE,
+            readers: BTreeMap::new(),
+            next_reader: 1,
+        }
+    }
+
+    pub fn file_path(&self) -> &Path {
+        &self.file_path
+    }
+
+    /// `stat()` answers `{ size, mtime }` and nothing else, as Motrix's
+    /// `FsTaskStat` does.
+    pub fn stat(&self) -> Result<(u64, f64), CapabilityError> {
+        let metadata = std::fs::metadata(&self.file_path).map_err(|error| {
+            CapabilityError::coded(FS_NOT_FOUND, format!("plugin.fs.not_found: {error}"))
+        })?;
+        let mtime = metadata
+            .modified()
+            .ok()
+            .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|elapsed| elapsed.as_millis() as f64)
+            .unwrap_or(0.0);
+        Ok((metadata.len(), mtime))
+    }
+
+    pub fn exists(&self) -> bool {
+        self.file_path.exists()
+    }
+
+    pub fn open_reader(
+        &mut self,
+        offset: u64,
+        length: Option<u64>,
+    ) -> Result<u64, CapabilityError> {
+        self.expire_idle();
+        if self.readers.len() >= self.max_readers {
+            return Err(CapabilityError::coded(
+                FS_TOO_MANY_READERS,
+                format!(
+                    "plugin.fs.too_many_readers: max {} concurrent readers",
+                    self.max_readers
+                ),
+            ));
+        }
+        let id = self.next_reader;
+        self.next_reader += 1;
+        self.readers.insert(
+            id,
+            TaskReader {
+                file: None,
+                position: offset,
+                max_length: length,
+                delivered: 0,
+                last_used: std::time::Instant::now(),
+            },
+        );
+        Ok(id)
+    }
+
+    /// `Some(bytes)` for a chunk, `None` at the end of the range.
+    pub fn read(&mut self, id: u64, max_chunk: usize) -> Result<Option<Vec<u8>>, CapabilityError> {
+        self.expire_idle();
+        if max_chunk > self.max_chunk {
+            return Err(CapabilityError::coded(
+                FS_CHUNK_TOO_LARGE,
+                format!(
+                    "plugin.fs.chunk_too_large: maxChunkSize {max_chunk} > limit {}",
+                    self.max_chunk
+                ),
+            ));
+        }
+        let Some(reader) = self.readers.get_mut(&id) else {
+            return Ok(None);
+        };
+        if let Some(limit) = reader.max_length {
+            if reader.delivered >= limit {
+                return Ok(None);
+            }
+        }
+        if reader.file.is_none() {
+            reader.file = Some(std::fs::File::open(&self.file_path).map_err(|error| {
+                CapabilityError::coded(FS_NOT_FOUND, format!("plugin.fs.not_found: {error}"))
+            })?);
+        }
+        use std::io::{Read, Seek, SeekFrom};
+        let wanted = match reader.max_length {
+            Some(limit) => max_chunk.min((limit - reader.delivered) as usize),
+            None => max_chunk,
+        };
+        let file = reader.file.as_mut().expect("opened above");
+        file.seek(SeekFrom::Start(reader.position))
+            .map_err(|error| CapabilityError::plain(format!("plugin.fs.read: {error}")))?;
+        let mut buffer = vec![0u8; wanted];
+        let read = file
+            .read(&mut buffer)
+            .map_err(|error| CapabilityError::plain(format!("plugin.fs.read: {error}")))?;
+        reader.last_used = std::time::Instant::now();
+        if read == 0 {
+            return Ok(None);
+        }
+        buffer.truncate(read);
+        reader.position += read as u64;
+        reader.delivered += read as u64;
+        Ok(Some(buffer))
+    }
+
+    pub fn close_reader(&mut self, id: u64) {
+        self.readers.remove(&id);
+    }
+
+    /// Hook exit drops every reader, which releases its handle.
+    pub fn dispose_all_readers(&mut self) {
+        self.readers.clear();
+    }
+
+    pub fn reader_count(&self) -> usize {
+        self.readers.len()
+    }
+
+    /// `computeHash` streams the file and answers lowercase hex, as
+    /// `createHash(alg).digest('hex')` does.
+    pub fn compute_hash(&self, alg: &str) -> Result<String, CapabilityError> {
+        let bytes = std::fs::read(&self.file_path).map_err(|error| {
+            CapabilityError::coded(FS_NOT_FOUND, format!("plugin.fs.not_found: {error}"))
+        })?;
+        let digest = CryptoHost::hash(alg, &bytes)?
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        Ok(digest)
+    }
+
+    pub fn rename(&mut self, new_filename: &str) -> Result<(), CapabilityError> {
+        assert_basename(new_filename)?;
+        let target = self.save_dir.join(new_filename);
+        if target.exists() {
+            return Err(CapabilityError::coded(
+                FS_RENAME_TARGET_EXISTS,
+                format!("plugin.fs.rename_target_exists: {new_filename} already exists in saveDir"),
+            ));
+        }
+        std::fs::rename(&self.file_path, &target).map_err(|error| {
+            CapabilityError::coded(CAPABILITY_UNAVAILABLE, format!("plugin.fs.rename: {error}"))
+        })?;
+        self.file_path = target;
+        Ok(())
+    }
+
+    fn expire_idle(&mut self) {
+        let idle = self.idle;
+        self.readers
+            .retain(|_, reader| reader.last_used.elapsed() < idle);
+    }
+}
+
+/// `assertBasename`: one plain path segment, not hidden.
+pub fn assert_basename(name: &str) -> Result<(), CapabilityError> {
+    if name.is_empty()
+        || name == "."
+        || name == ".."
+        || name.contains('/')
+        || name.contains('\\')
+        || name.starts_with('.')
+    {
+        return Err(CapabilityError::coded(
+            FS_INVALID_BASENAME,
+            format!("not a valid basename: {name}"),
+        ));
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
 // config
 // ---------------------------------------------------------------------------
 
-/// Per-plugin config: stored value → manifest schema default → `undefined`, with
-/// secret keys decrypted before they reach the plugin (`config.ts`).
 /// Decrypts a stored secret before it reaches the plugin.
 pub type SecretDecryptor = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
 
+/// Per-plugin config: stored value → manifest schema default → `undefined`, with
+/// secret keys decrypted before they reach the plugin (`config.ts`).
 pub struct ConfigHost {
     values: Map<String, Value>,
     defaults: Map<String, Value>,
@@ -984,6 +1197,70 @@ mod tests {
         let host = ConfigHost::new(values, Map::new(), vec!["token".into()]);
         let error = host.get("token").unwrap_err();
         assert_eq!(error.code.as_deref(), Some(SECRETS_SEED_MISSING));
+    }
+
+    fn task_host(dir: &Path, contents: &[u8]) -> FsTaskHost {
+        std::fs::create_dir_all(dir).unwrap();
+        let path = dir.join("movie.bin");
+        std::fs::write(&path, contents).unwrap();
+        FsTaskHost::new(dir, path)
+    }
+
+    #[test]
+    fn a_task_reader_streams_from_an_offset_under_a_length_cap() {
+        let home = tempfile::tempdir().unwrap();
+        let mut host = task_host(home.path(), b"0123456789");
+        let reader = host.open_reader(2, Some(4)).unwrap();
+        assert_eq!(host.read(reader, 3).unwrap().unwrap(), b"234");
+        assert_eq!(host.read(reader, 3).unwrap().unwrap(), b"5");
+        assert_eq!(host.read(reader, 3).unwrap(), None);
+        host.close_reader(reader);
+        assert_eq!(host.reader_count(), 0);
+    }
+
+    #[test]
+    fn a_task_host_caps_readers_and_chunks() {
+        let home = tempfile::tempdir().unwrap();
+        let mut host = task_host(home.path(), b"payload");
+        for _ in 0..3 {
+            host.open_reader(0, None).unwrap();
+        }
+        let error = host.open_reader(0, None).unwrap_err();
+        assert_eq!(error.code.as_deref(), Some(FS_TOO_MANY_READERS));
+        let first = host.readers.keys().next().copied().unwrap();
+        let error = host.read(first, 17 << 20).unwrap_err();
+        assert_eq!(error.code.as_deref(), Some(FS_CHUNK_TOO_LARGE));
+        host.dispose_all_readers();
+        assert_eq!(host.reader_count(), 0);
+    }
+
+    #[test]
+    fn a_task_file_reports_stat_and_exists() {
+        let home = tempfile::tempdir().unwrap();
+        let host = task_host(home.path(), b"abc");
+        let (size, _mtime) = host.stat().unwrap();
+        assert_eq!(size, 3);
+        assert!(host.exists());
+        assert_eq!(host.compute_hash("sha256").unwrap().len(), 64);
+    }
+
+    #[test]
+    fn a_task_rename_takes_a_plain_basename_and_a_free_target() {
+        let home = tempfile::tempdir().unwrap();
+        let mut host = task_host(home.path(), b"abc");
+        let error = host.rename("../escape").unwrap_err();
+        assert_eq!(error.code.as_deref(), Some(FS_INVALID_BASENAME));
+        assert_eq!(
+            host.rename(".hidden").unwrap_err().code.as_deref(),
+            Some(FS_INVALID_BASENAME)
+        );
+        std::fs::write(home.path().join("taken.bin"), b"x").unwrap();
+        assert_eq!(
+            host.rename("taken.bin").unwrap_err().code.as_deref(),
+            Some(FS_RENAME_TARGET_EXISTS)
+        );
+        host.rename("renamed.bin").unwrap();
+        assert_eq!(host.file_path(), home.path().join("renamed.bin"));
     }
 
     #[test]

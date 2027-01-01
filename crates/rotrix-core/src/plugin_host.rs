@@ -43,17 +43,20 @@ const REGISTRATION_ONLY: [(&str, &[&str]); 3] = [
     ("lifecycle", &["onActivate", "onDeactivate"]),
 ];
 
-/// The capabilities Motrix gates on a manifest permission
-/// (`CAPABILITY_PERMISSIONS`); the rest are auto-injected.
-const REQUIRES_PERMISSION: [&str; 7] = [
-    "http",
-    "notify",
-    "ffmpeg",
-    "fs.task",
-    "fs.storage",
-    "storage",
-    "metadata",
-];
+/// Motrix's `CAPABILITY_PERMISSIONS`: the capability and the permissions any one
+/// of which grants it. A capability missing here is auto-injected.
+fn required_permissions(capability: &str) -> Option<&'static [&'static str]> {
+    match capability {
+        "http" => Some(&["http"]),
+        "notify" => Some(&["notify"]),
+        "ffmpeg" => Some(&["ffmpeg"]),
+        "fs.task" => Some(&["fs.task.read", "fs.task.write"]),
+        "fs.storage" => Some(&["fs.storage"]),
+        "storage" => Some(&["storage"]),
+        "metadata" => Some(&["metadata"]),
+        _ => None,
+    }
+}
 
 /// Capability methods that need a granted permission, from `EFFECTFUL`.
 const EFFECTFUL: [(&str, &[&str]); 12] = [
@@ -80,7 +83,17 @@ const EFFECTFUL: [(&str, &[&str]); 12] = [
     ),
     (
         "fs.task",
-        &["stat", "exists", "openReader", "computeHash", "rename"],
+        // `read` and `closeReader` are not in Motrix's table because its readers
+        // live inside the worker; here they round-trip through the host.
+        &[
+            "stat",
+            "exists",
+            "openReader",
+            "read",
+            "closeReader",
+            "computeHash",
+            "rename",
+        ],
     ),
     (
         "ffmpeg",
@@ -460,6 +473,8 @@ struct LaneState {
     config: ConfigHost,
     i18n: I18nHost,
     notify: Arc<NotifyHost>,
+    /// The file scope for the hook that is running, when the payload names one.
+    task: Option<crate::plugin_capabilities::FsTaskHost>,
     logs: Vec<PluginLogLine>,
     hook_metadata: Map<String, Value>,
     metadata_ops: Vec<MetadataOp>,
@@ -483,8 +498,12 @@ impl LaneState {
         }
         // Motrix's CAPABILITY_PERMISSIONS is the gate; everything else is
         // auto-injected, so log, crypto, config and i18n always answer.
-        !REQUIRES_PERMISSION.contains(&capability)
-            || self.permissions.iter().any(|granted| granted == capability)
+        match required_permissions(capability) {
+            None => true,
+            Some(required) => required
+                .iter()
+                .any(|permission| self.permissions.iter().any(|granted| granted == permission)),
+        }
     }
 }
 
@@ -532,6 +551,7 @@ fn run_lane(
         config: launch.config,
         i18n: launch.i18n,
         notify: launch.notify,
+        task: None,
         logs: Vec::new(),
         hook_metadata: Map::new(),
         metadata_ops: Vec::new(),
@@ -582,6 +602,7 @@ fn run_lane(
                     if let Ok(mut state) = state.try_borrow_mut() {
                         state.hook_metadata = metadata;
                         state.metadata_ops.clear();
+                        state.task = task_scope(&payload);
                     }
                     // The guest reads the metadata chain the host carries, so a
                     // later plugin sees what an earlier one staged.
@@ -604,8 +625,10 @@ fn run_lane(
                     .and_then(|value| {
                         let mut outcome: HookOutcome = serde_json::from_str(&value)
                             .map_err(|error| PluginError::Thrown(error.to_string()))?;
-                        if let Ok(state) = state.try_borrow() {
+                        if let Ok(mut state) = state.try_borrow_mut() {
                             outcome.metadata = state.metadata_ops.clone();
+                            // Hook exit disposes every reader, as Plan C does.
+                            state.task = None;
                         }
                         Ok(outcome)
                     })
@@ -1014,6 +1037,56 @@ fn capability_call(
                 }),
             }
         }
+        ("fs.task", method) => {
+            let task = state.task.as_mut().ok_or_else(|| PluginError::Denied {
+                capability: "fs.task".into(),
+                method: method.into(),
+            })?;
+            match method {
+                "stat" => {
+                    let (size, mtime) = task.stat().map_err(capability_error)?;
+                    Ok(json!({ "size": size, "mtime": mtime }))
+                }
+                "exists" => Ok(json!(task.exists())),
+                "openReader" => {
+                    let offset = args.get("offset").and_then(Value::as_u64).unwrap_or(0);
+                    let length = args.get("length").and_then(Value::as_u64);
+                    let id = task.open_reader(offset, length).map_err(capability_error)?;
+                    Ok(json!({ "reader": id }))
+                }
+                "read" => {
+                    let reader = args
+                        .get("reader")
+                        .and_then(Value::as_u64)
+                        .ok_or_else(|| PluginError::Thrown("read: reader is required".into()))?;
+                    let max = args
+                        .get("maxChunkSize")
+                        .and_then(Value::as_u64)
+                        .unwrap_or(0) as usize;
+                    match task.read(reader, max).map_err(capability_error)? {
+                        Some(bytes) => Ok(bytes_value(bytes)),
+                        None => Ok(Value::Null),
+                    }
+                }
+                "closeReader" => {
+                    if let Some(reader) = args.get("reader").and_then(Value::as_u64) {
+                        task.close_reader(reader);
+                    }
+                    Ok(Value::Null)
+                }
+                "computeHash" => Ok(Value::String(
+                    task.compute_hash(text("alg")).map_err(capability_error)?,
+                )),
+                "rename" => {
+                    task.rename(text("filename")).map_err(capability_error)?;
+                    Ok(Value::Null)
+                }
+                other => Err(PluginError::Denied {
+                    capability: "fs.task".into(),
+                    method: other.to_string(),
+                }),
+            }
+        }
         ("config", "get") => Ok(state.config.get(key).map_err(capability_error)?),
         ("config", "getRaw") => Ok(state.config.get_raw(key)),
         ("config", "getAll") => Ok(Value::Object(
@@ -1038,6 +1111,19 @@ fn capability_call(
             method: method.to_string(),
         }),
     }
+}
+
+/// The file a hook's payload points at, when it names both halves of the path.
+fn task_scope(payload: &Value) -> Option<crate::plugin_capabilities::FsTaskHost> {
+    let save_dir = payload.get("saveDir").and_then(Value::as_str)?;
+    let filename = payload.get("filename").and_then(Value::as_str)?;
+    if save_dir.trim().is_empty() || filename.trim().is_empty() {
+        return None;
+    }
+    Some(crate::plugin_capabilities::FsTaskHost::new(
+        save_dir,
+        std::path::Path::new(save_dir).join(filename),
+    ))
 }
 
 /// Bytes cross the lane as base64 so a binary result survives JSON.
@@ -1223,6 +1309,28 @@ fn prelude() -> &'static str {
     mkdir: function (path) { return call('fs.storage', 'mkdir', { path: String(path) }); }
   };
 
+  const fsTask = {
+    stat: function () { return call('fs.task', 'stat', null); },
+    exists: function () { return call('fs.task', 'exists', null); },
+    openReader: function (opts) {
+      const options = opts || {};
+      const opened = call('fs.task', 'openReader', {
+        offset: options.offset === undefined ? 0 : Number(options.offset),
+        length: options.length === undefined ? null : Number(options.length)
+      });
+      const id = opened.reader;
+      return {
+        read: function (maxChunkSize) {
+          const value = call('fs.task', 'read', { reader: id, maxChunkSize: Number(maxChunkSize) });
+          return value === null ? null : toBytes(value);
+        },
+        close: function () { call('fs.task', 'closeReader', { reader: id }); }
+      };
+    },
+    computeHash: function (alg) { return call('fs.task', 'computeHash', { alg: String(alg) }); },
+    rename: function (filename) { return call('fs.task', 'rename', { filename: String(filename) }); }
+  };
+
   const api = {
     hooks: {
       beforeCreate: function (fn) { hooks.beforeCreate = fn; },
@@ -1281,7 +1389,7 @@ fn prelude() -> &'static str {
         }));
       }
     },
-    fs: { storage: fsStorage },
+    fs: { storage: fsStorage, task: fsTask },
     config: {
       get: function (key) { return call('config', 'get', { key: String(key) }); },
       getRaw: function (key) { return call('config', 'getRaw', { key: String(key) }); },
@@ -1717,6 +1825,54 @@ hooks.beforeCreate(async (ctx) => {
         assert_eq!(outcome.patch.get("fallback"), Some(&json!("English")));
         assert_eq!(outcome.patch.get("language"), Some(&json!("fr-FR")));
         assert_eq!(outcome.patch.get("dir"), Some(&json!("ltr")));
+    }
+
+    #[test]
+    fn fs_task_streams_the_file_the_hook_was_given() {
+        let home = tempfile::tempdir().unwrap();
+        std::fs::write(home.path().join("movie.bin"), b"0123456789").unwrap();
+        let host = PluginHost::start(
+            "test.task",
+            r#"
+import { hooks, fs } from 'motrix:plugin-api'
+hooks.beforeCreate(async (ctx) => {
+  const stat = await fs.task.stat()
+  const digest = await fs.task.computeHash('sha1')
+  const reader = fs.task.openReader({ offset: 4, length: 4 })
+  const first = reader.read(3)
+  const second = reader.read(3)
+  const end = reader.read(3)
+  reader.close()
+  await fs.task.rename('renamed.bin')
+  ctx.update({
+    size: stat.size,
+    digest: digest,
+    first: Array.from(first).map((b) => String.fromCharCode(b)).join(''),
+    second: Array.from(second).map((b) => String.fromCharCode(b)).join(''),
+    end: end,
+  })
+})
+"#,
+            &["fs.task.read".to_string()],
+            PluginLimits::default(),
+        )
+        .expect("plugin boots");
+        let outcome = host
+            .invoke_hook(
+                HookName::BeforeCreate,
+                json!({ "saveDir": home.path(), "filename": "movie.bin" }),
+                Map::new(),
+            )
+            .expect("hook runs");
+        assert_eq!(outcome.patch.get("size"), Some(&json!(10)));
+        assert_eq!(
+            outcome.patch.get("digest"),
+            Some(&json!("87acec17cd9dcd20a716cc2cf67417b71c8a7016"))
+        );
+        assert_eq!(outcome.patch.get("first"), Some(&json!("456")));
+        assert_eq!(outcome.patch.get("second"), Some(&json!("7")));
+        assert_eq!(outcome.patch.get("end"), Some(&Value::Null));
+        assert!(home.path().join("renamed.bin").is_file());
     }
 
     #[test]
