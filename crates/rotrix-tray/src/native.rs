@@ -14,7 +14,8 @@ use rotrix_core::tray::{
 use tray_icon::menu::{Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem};
 use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
 
-use crate::{assets, icon, tray_menu, TrayAction, TrayMenuItem};
+use crate::menu::TrayMenuItem;
+use crate::{assets, icon, tray_menu, TrayAction};
 
 /// What the tray asks the shell to do. The shell owns the window and the RPC
 /// client, so the tray only reports intent.
@@ -158,7 +159,9 @@ impl TrayItem {
             self.active,
             speedometer,
         )?;
-        self.tray.set_icon(Some(to_icon(&icon)?))
+        self.tray
+            .set_icon(Some(to_icon(&icon)?))
+            .map_err(|error| error.to_string())
     }
 
     /// The event a menu id maps to, if it is one of the tray's own items.

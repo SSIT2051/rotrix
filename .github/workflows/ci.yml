@@ -50,7 +50,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm i --no-audit --no-fund --prefix .parity-tools tsx zod
+      - run: npm i --no-audit --no-fund --prefix .parity-tools tsx zod pino
       - run: ln -sfn "$PWD/.parity-tools/node_modules" .motrix/node_modules
       - run: MOTRIX_DIR="$PWD/.motrix" TSX_BIN="$PWD/.parity-tools/node_modules/.bin/tsx" scripts/parity/run.sh
 
