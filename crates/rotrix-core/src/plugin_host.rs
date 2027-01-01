@@ -14,11 +14,15 @@
 //! `plugin.capability.unavailable` / `reason: "permission_denied"`, the code
 //! Motrix's capability bridge uses.
 
+use crate::plugin_capabilities::{
+    AesParams, CapabilityError, ConfigHost, CryptoHost, FsStorage, I18nHost, NotifyHost, NotifyShow,
+};
 use rquickjs::promise::{Promise, PromiseState};
 use rquickjs::{Context, Ctx, Function, Object, Runtime, Value as JsValue};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::Arc;
@@ -37,6 +41,18 @@ const REGISTRATION_ONLY: [(&str, &[&str]); 3] = [
     ),
     ("commands", &["register", "registerOperation"]),
     ("lifecycle", &["onActivate", "onDeactivate"]),
+];
+
+/// The capabilities Motrix gates on a manifest permission
+/// (`CAPABILITY_PERMISSIONS`); the rest are auto-injected.
+const REQUIRES_PERMISSION: [&str; 7] = [
+    "http",
+    "notify",
+    "ffmpeg",
+    "fs.task",
+    "fs.storage",
+    "storage",
+    "metadata",
 ];
 
 /// Capability methods that need a granted permission, from `EFFECTFUL`.
@@ -96,16 +112,20 @@ pub enum PluginError {
     LaneClosed,
     /// The plugin asked for a command it never registered.
     UnknownCommand(String),
+    /// A capability failed with one of Motrix's own error codes, such as
+    /// `plugin.fs.not_found`, which the plugin can branch on.
+    Guest { code: String, message: String },
 }
 
 impl PluginError {
-    pub fn code(&self) -> &'static str {
+    pub fn code(&self) -> &str {
         match self {
             Self::Thrown(_) => FATAL_CODE,
             Self::Denied { .. } => DENIED_CODE,
             Self::Timeout { .. } => HOOK_TIMEOUT_CODE,
             Self::LaneClosed => FATAL_CODE,
             Self::UnknownCommand(_) => UNKNOWN_COMMAND_CODE,
+            Self::Guest { code, .. } => code,
         }
     }
 
@@ -118,6 +138,7 @@ impl PluginError {
             Self::Timeout { hook, millis } => format!("{hook} did not settle in {millis} ms"),
             Self::LaneClosed => "plugin lane closed".into(),
             Self::UnknownCommand(id) => format!("unknown command: {id}"),
+            Self::Guest { message, .. } => message.clone(),
         }
     }
 }
@@ -205,6 +226,44 @@ pub struct PluginLogLine {
     pub message: String,
 }
 
+/// Everything a lane needs besides the bundle: where its storage lives, the
+/// config its manifest declares, the locale it runs under, and whether desktop
+/// notifications exist in this runtime.
+pub struct PluginLaunch {
+    pub plugin_id: String,
+    pub bundle: String,
+    pub permissions: Vec<String>,
+    pub limits: PluginLimits,
+    pub storage_root: PathBuf,
+    pub config: ConfigHost,
+    pub i18n: I18nHost,
+    pub notify: Arc<NotifyHost>,
+}
+
+impl PluginLaunch {
+    /// A lane with an isolated storage directory and no config, locale or
+    /// notifications: what the lane's own tests need.
+    pub fn bare(
+        plugin_id: &str,
+        bundle: &str,
+        permissions: &[String],
+        limits: PluginLimits,
+    ) -> Self {
+        Self {
+            plugin_id: plugin_id.to_string(),
+            bundle: bundle.to_string(),
+            permissions: permissions.to_vec(),
+            limits: limits.clone(),
+            storage_root: std::env::temp_dir()
+                .join("rotrix-plugin-storage")
+                .join(plugin_id),
+            config: ConfigHost::new(Default::default(), Default::default(), Vec::new()),
+            i18n: I18nHost::new("en-US", Default::default(), Default::default()),
+            notify: Arc::new(NotifyHost::unavailable()),
+        }
+    }
+}
+
 /// The host side of a running plugin: one thread, one VM, one bundle.
 pub struct PluginHost {
     plugin_id: String,
@@ -240,28 +299,32 @@ impl PluginHost {
         permissions: &[String],
         limits: PluginLimits,
     ) -> Result<Self, PluginError> {
+        Self::start_with(PluginLaunch::bare(plugin_id, bundle, permissions, limits))
+    }
+
+    pub fn start_with(launch: PluginLaunch) -> Result<Self, PluginError> {
+        let limits = launch.limits.clone();
+        let timeout = limits.hook_timeout;
         let (requests, inbox) = mpsc::channel();
         let (ready_tx, ready_rx) = mpsc::channel();
-        let id = plugin_id.to_string();
-        let source = bundle.to_string();
-        let granted = permissions.to_vec();
-        let lane_limits = limits.clone();
+        let id = launch.plugin_id.clone();
+        let permissions = launch.permissions.clone();
         let lane = thread::Builder::new()
-            .name(format!("plugin-{plugin_id}"))
-            .spawn(move || run_lane(source, granted, lane_limits, inbox, ready_tx))
+            .name(format!("plugin-{}", launch.plugin_id))
+            .spawn(move || run_lane(launch, inbox, ready_tx))
             .map_err(|error| PluginError::Thrown(error.to_string()))?;
-        match ready_rx.recv_timeout(limits.hook_timeout) {
+        match ready_rx.recv_timeout(timeout) {
             Ok(Ok(())) => Ok(Self {
                 plugin_id: id,
-                permissions: permissions.to_vec(),
+                permissions,
                 requests,
                 lane: Some(lane),
-                timeout: limits.hook_timeout,
+                timeout,
             }),
             Ok(Err(error)) => Err(error),
             Err(_) => Err(PluginError::Timeout {
                 hook: "activate".into(),
-                millis: limits.hook_timeout.as_millis() as u64,
+                millis: timeout.as_millis() as u64,
             }),
         }
     }
@@ -390,7 +453,13 @@ fn now_millis() -> u64 {
 /// State the guest sees through `__rotrix_host`, owned by the lane thread.
 struct LaneState {
     permissions: Vec<String>,
-    storage: BTreeMap<String, Value>,
+    /// The `storage` capability: a JSON key/value store.
+    values: BTreeMap<String, Value>,
+    /// The `fs.storage` capability: a sandboxed directory.
+    fs: FsStorage,
+    config: ConfigHost,
+    i18n: I18nHost,
+    notify: Arc<NotifyHost>,
     logs: Vec<PluginLogLine>,
     hook_metadata: Map<String, Value>,
     metadata_ops: Vec<MetadataOp>,
@@ -412,9 +481,9 @@ impl LaneState {
         if !methods.contains(&method) {
             return false;
         }
-        // `metadata` and `log` are host-scoped: a hook always gets its own
-        // metadata view and its own log stream, as Motrix auto-injects them.
-        matches!(capability, "metadata" | "log")
+        // Motrix's CAPABILITY_PERMISSIONS is the gate; everything else is
+        // auto-injected, so log, crypto, config and i18n always answer.
+        !REQUIRES_PERMISSION.contains(&capability)
             || self.permissions.iter().any(|granted| granted == capability)
     }
 }
@@ -429,12 +498,13 @@ fn envelope_error(error: PluginError) -> String {
 }
 
 fn run_lane(
-    bundle: String,
-    permissions: Vec<String>,
-    limits: PluginLimits,
+    launch: PluginLaunch,
     inbox: Receiver<LaneRequest>,
     ready: Sender<Result<(), PluginError>>,
 ) {
+    let bundle = launch.bundle;
+    let permissions = launch.permissions;
+    let limits = launch.limits;
     let runtime = match Runtime::new() {
         Ok(runtime) => runtime,
         Err(error) => {
@@ -457,7 +527,11 @@ fn run_lane(
 
     let state = std::rc::Rc::new(std::cell::RefCell::new(LaneState {
         permissions,
-        storage: BTreeMap::new(),
+        values: BTreeMap::new(),
+        fs: FsStorage::new(launch.storage_root),
+        config: launch.config,
+        i18n: launch.i18n,
+        notify: launch.notify,
         logs: Vec::new(),
         hook_metadata: Map::new(),
         metadata_ops: Vec::new(),
@@ -659,6 +733,12 @@ fn classify_guest_error(value: JsValue<'_>) -> PluginError {
             PluginError::Denied { capability, method }
         }
         Some(UNKNOWN_COMMAND_CODE) => PluginError::UnknownCommand(message),
+        // Capability failures keep their own code, so a plugin can branch on
+        // `plugin.fs.not_found` and friends instead of reading a message.
+        Some(other) if other != FATAL_CODE => PluginError::Guest {
+            code: other.to_string(),
+            message,
+        },
         _ => PluginError::Thrown(message),
     }
 }
@@ -743,6 +823,19 @@ fn install_host_functions(
     .map_err(|error| error.to_string())?;
     host.set("log", log).map_err(|error| error.to_string())?;
 
+    let i18n_state = state.clone();
+    let i18n_info = Function::new(ctx.clone(), move || -> String {
+        let state = i18n_state.borrow();
+        json!({
+            "language": state.i18n.language,
+            "dir": state.i18n.direction,
+        })
+        .to_string()
+    })
+    .map_err(|error| error.to_string())?;
+    host.set("i18nInfo", i18n_info)
+        .map_err(|error| error.to_string())?;
+
     let metadata_state = state.clone();
     let metadata = Function::new(ctx.clone(), move |method: String, args: String| -> String {
         let mut state = metadata_state.borrow_mut();
@@ -801,21 +894,22 @@ fn capability_call(
     method: &str,
     args: Value,
 ) -> Result<Value, PluginError> {
-    let key = args.get("key").and_then(Value::as_str).unwrap_or_default();
+    let text = |name: &str| args.get(name).and_then(Value::as_str).unwrap_or_default();
+    let key = text("key");
     match (capability, method) {
-        ("storage", "get") => Ok(state.storage.get(key).cloned().unwrap_or(Value::Null)),
+        ("storage", "get") => Ok(state.values.get(key).cloned().unwrap_or(Value::Null)),
         ("storage", "set") => {
             let value = args.get("value").cloned().unwrap_or(Value::Null);
-            state.storage.insert(key.to_string(), value);
+            state.values.insert(key.to_string(), value);
             Ok(Value::Null)
         }
         ("storage", "delete") => {
-            state.storage.remove(key);
+            state.values.remove(key);
             Ok(Value::Null)
         }
         ("storage", "keys") => Ok(Value::Array(
             state
-                .storage
+                .values
                 .keys()
                 .map(|key| Value::String(key.clone()))
                 .collect(),
@@ -823,33 +917,166 @@ fn capability_call(
         ("storage", "compareAndSet") => {
             let expected = args.get("expected").cloned().unwrap_or(Value::Null);
             let next = args.get("value").cloned().unwrap_or(Value::Null);
-            let current = state.storage.get(key).cloned().unwrap_or(Value::Null);
+            let current = state.values.get(key).cloned().unwrap_or(Value::Null);
             if current != expected {
                 return Ok(json!({ "swapped": false, "current": current }));
             }
-            state.storage.insert(key.to_string(), next);
+            state.values.insert(key.to_string(), next);
             Ok(json!({ "swapped": true, "current": current }))
         }
-        ("commands", "execute") => {
-            let id = args.get("id").and_then(Value::as_str).unwrap_or_default();
-            Err(PluginError::UnknownCommand(id.to_string()))
-        }
+        ("commands", "execute") => Err(PluginError::UnknownCommand(text("id").to_string())),
         ("log", level) => {
-            let message = args
-                .get("message")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_string();
+            let message = text("message");
             state.logs.push(PluginLogLine {
                 level: level.to_string(),
                 message: message.chars().take(16 * 1024).collect(),
             });
             Ok(Value::Null)
         }
+        ("crypto", "hash") => {
+            let input = bytes_arg(&args, "input")?;
+            let digest = CryptoHost::hash(text("alg"), &input).map_err(capability_error)?;
+            Ok(bytes_value(digest))
+        }
+        ("crypto", "hmac") => {
+            let key = bytes_arg(&args, "key")?;
+            let input = bytes_arg(&args, "input")?;
+            let digest = CryptoHost::hmac(text("alg"), &key, &input).map_err(capability_error)?;
+            Ok(bytes_value(digest))
+        }
+        ("crypto", "randomBytes") => {
+            let n = args.get("n").and_then(Value::as_u64).unwrap_or(0) as usize;
+            Ok(bytes_value(
+                CryptoHost::random_bytes(n).map_err(capability_error)?,
+            ))
+        }
+        ("crypto", "aes") => {
+            let params: AesParams = serde_json::from_value(args.clone())
+                .map_err(|error| PluginError::Thrown(error.to_string()))?;
+            Ok(bytes_value(
+                CryptoHost::aes(&params).map_err(capability_error)?,
+            ))
+        }
+        ("fs.storage", method) => {
+            let path = text("path");
+            match method {
+                "exists" => Ok(json!(state.fs.exists(path).map_err(capability_error)?)),
+                "stat" => {
+                    let stat = state.fs.stat(path).map_err(capability_error)?;
+                    Ok(json!({
+                        "size": stat.size,
+                        "isFile": stat.is_file,
+                        "isDirectory": stat.is_directory,
+                        "mtimeMs": stat.mtime_ms,
+                    }))
+                }
+                "read" => {
+                    let binary = text("encoding") == "binary";
+                    match state.fs.read(path, binary).map_err(capability_error)? {
+                        Ok(text) => Ok(Value::String(text)),
+                        Err(bytes) => Ok(bytes_value(bytes)),
+                    }
+                }
+                "write" => {
+                    let data = if args.get("data").and_then(Value::as_str).is_some() {
+                        text("data").as_bytes().to_vec()
+                    } else {
+                        bytes_arg(&args, "data")?
+                    };
+                    let overwrite = args
+                        .get("overwrite")
+                        .and_then(Value::as_bool)
+                        .unwrap_or(true);
+                    state
+                        .fs
+                        .write(path, &data, overwrite)
+                        .map_err(capability_error)?;
+                    Ok(Value::Null)
+                }
+                "delete" => {
+                    let deleted = state.fs.delete(path).map_err(capability_error)?;
+                    Ok(json!({ "deleted": deleted }))
+                }
+                "rename" => {
+                    state
+                        .fs
+                        .rename(path, text("to"))
+                        .map_err(capability_error)?;
+                    Ok(Value::Null)
+                }
+                "mkdir" => {
+                    state.fs.mkdir(path).map_err(capability_error)?;
+                    Ok(Value::Null)
+                }
+                other => Err(PluginError::Denied {
+                    capability: capability.to_string(),
+                    method: other.to_string(),
+                }),
+            }
+        }
+        ("config", "get") => Ok(state.config.get(key).map_err(capability_error)?),
+        ("config", "getRaw") => Ok(state.config.get_raw(key)),
+        ("config", "getAll") => Ok(Value::Object(
+            state.config.get_all().map_err(capability_error)?,
+        )),
+        ("i18n", "t") => {
+            let params = args.get("params").and_then(Value::as_object);
+            Ok(Value::String(state.i18n.t(key, params)))
+        }
+        ("i18n", "info") => Ok(json!({
+            "language": state.i18n.language,
+            "dir": state.i18n.direction,
+        })),
+        ("notify", "show") => {
+            let request: NotifyShow = serde_json::from_value(args.clone())
+                .map_err(|error| PluginError::Thrown(error.to_string()))?;
+            state.notify.show(request).map_err(capability_error)?;
+            Ok(Value::Null)
+        }
         _ => Err(PluginError::Denied {
             capability: capability.to_string(),
             method: method.to_string(),
         }),
+    }
+}
+
+/// Bytes cross the lane as base64 so a binary result survives JSON.
+fn bytes_value(bytes: Vec<u8>) -> Value {
+    use base64::Engine as _;
+    json!({ "base64": base64::engine::general_purpose::STANDARD.encode(bytes) })
+}
+
+fn bytes_arg(args: &Value, name: &str) -> Result<Vec<u8>, PluginError> {
+    use base64::Engine as _;
+    match args.get(name) {
+        Some(Value::String(text)) => base64::engine::general_purpose::STANDARD
+            .decode(text)
+            .map_err(|error| PluginError::Thrown(format!("{name}: {error}"))),
+        Some(Value::Object(map)) => {
+            let encoded = map
+                .get("base64")
+                .and_then(Value::as_str)
+                .ok_or_else(|| PluginError::Thrown(format!("{name}: expected base64")))?;
+            base64::engine::general_purpose::STANDARD
+                .decode(encoded)
+                .map_err(|error| PluginError::Thrown(format!("{name}: {error}")))
+        }
+        Some(Value::Array(items)) => Ok(items
+            .iter()
+            .map(|item| item.as_u64().unwrap_or(0) as u8)
+            .collect()),
+        _ => Ok(Vec::new()),
+    }
+}
+
+/// A capability's coded failure keeps its Motrix code; a plain one is a throw.
+fn capability_error(error: CapabilityError) -> PluginError {
+    match error.code {
+        Some(code) => PluginError::Guest {
+            code,
+            message: error.message,
+        },
+        None => PluginError::Thrown(error.message),
     }
 }
 
@@ -880,6 +1107,75 @@ fn prelude() -> &'static str {
     return unwrap(host.call(capability, method, JSON.stringify(args === undefined ? null : args)));
   }
 
+  // Binary values cross the lane as base64, but plugins still see Uint8Array.
+  const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  function encodeBase64(bytes) {
+    let out = '';
+    for (let i = 0; i < bytes.length; i += 3) {
+      const a = bytes[i];
+      const b = i + 1 < bytes.length ? bytes[i + 1] : 0;
+      const c = i + 2 < bytes.length ? bytes[i + 2] : 0;
+      out += B64[a >> 2];
+      out += B64[((a & 3) << 4) | (b >> 4)];
+      out += i + 1 < bytes.length ? B64[((b & 15) << 2) | (c >> 6)] : '=';
+      out += i + 2 < bytes.length ? B64[c & 63] : '=';
+    }
+    return out;
+  }
+  function decodeBase64(text) {
+    const clean = String(text).replace(/[^A-Za-z0-9+/=]/g, '');
+    const bytes = [];
+    for (let i = 0; i < clean.length; i += 4) {
+      const chunk = [0, 0, 0, 0];
+      let padding = 0;
+      for (let j = 0; j < 4; j += 1) {
+        const symbol = clean[i + j];
+        if (symbol === undefined || symbol === '=') { padding += 1; chunk[j] = 0; }
+        else chunk[j] = B64.indexOf(symbol);
+      }
+      bytes.push((chunk[0] << 2) | (chunk[1] >> 4));
+      if (padding < 2) bytes.push(((chunk[1] & 15) << 4) | (chunk[2] >> 2));
+      if (padding < 1) bytes.push(((chunk[2] & 3) << 6) | chunk[3]);
+    }
+    return new Uint8Array(bytes);
+  }
+  function toBytes(value) {
+    if (value && typeof value === 'object' && typeof value.base64 === 'string') {
+      return decodeBase64(value.base64);
+    }
+    return value;
+  }
+  function fromBytes(value) {
+    if (value instanceof Uint8Array || Array.isArray(value)) {
+      return { base64: encodeBase64(Array.prototype.slice.call(value)) };
+    }
+    if (typeof value === 'string') return { base64: encodeBase64(
+      Array.prototype.slice.call(new TextEncoderShim().encode(value))) };
+    return { base64: '' };
+  }
+  // QuickJS has no TextEncoder; UTF-8 encoding by hand keeps strings usable
+  // wherever Motrix accepts `string | Uint8Array`.
+  function TextEncoderShim() {}
+  TextEncoderShim.prototype.encode = function (text) {
+    const out = [];
+    for (let i = 0; i < text.length; i += 1) {
+      let code = text.charCodeAt(i);
+      if (code >= 0xd800 && code <= 0xdbff && i + 1 < text.length) {
+        const next = text.charCodeAt(i + 1);
+        code = 0x10000 + ((code - 0xd800) << 10) + (next - 0xdc00);
+        i += 1;
+      }
+      if (code < 0x80) out.push(code);
+      else if (code < 0x800) out.push(0xc0 | (code >> 6), 0x80 | (code & 63));
+      else if (code < 0x10000) out.push(0xe0 | (code >> 12), 0x80 | ((code >> 6) & 63), 0x80 | (code & 63));
+      else out.push(0xf0 | (code >> 18), 0x80 | ((code >> 12) & 63), 0x80 | ((code >> 6) & 63), 0x80 | (code & 63));
+    }
+    return out;
+  };
+
+  const configListeners = [];
+  const localeListeners = [];
+
   globalThis.setTimeout = function (fn, ms) {
     if (timers.length >= info.maxPendingTimers) throw codedError('plugin.capability.unavailable', 'timer limit');
     const delay = Math.min(Math.max(Number(ms) || 0, 0), info.maxTimerDelayMs);
@@ -903,6 +1199,28 @@ fn prelude() -> &'static str {
       }
     }
     return ran;
+  };
+
+  const fsStorage = {
+    exists: function (path) { return call('fs.storage', 'exists', { path: String(path) }); },
+    stat: function (path) { return call('fs.storage', 'stat', { path: String(path) }); },
+    read: function (path, opts) {
+      const encoding = (opts && opts.encoding) || 'utf8';
+      const value = call('fs.storage', 'read', { path: String(path), encoding: encoding });
+      return encoding === 'binary' ? toBytes(value) : value;
+    },
+    write: function (path, data, opts) {
+      return call('fs.storage', 'write', {
+        path: String(path),
+        data: typeof data === 'string' ? data : fromBytes(data),
+        overwrite: opts && opts.overwrite !== undefined ? opts.overwrite : true
+      });
+    },
+    delete: function (path) { return call('fs.storage', 'delete', { path: String(path) }); },
+    rename: function (from, to) {
+      return call('fs.storage', 'rename', { path: String(from), to: String(to) });
+    },
+    mkdir: function (path) { return call('fs.storage', 'mkdir', { path: String(path) }); }
   };
 
   const api = {
@@ -940,8 +1258,70 @@ fn prelude() -> &'static str {
       warn: function (m) { host.log('warn', String(m)); },
       error: function (m) { host.log('error', String(m)); },
       fatal: function (m) { host.log('fatal', String(m)); }
+    },
+    crypto: {
+      hash: function (alg, input) {
+        return toBytes(call('crypto', 'hash', { alg: String(alg), input: fromBytes(input) }));
+      },
+      hmac: function (alg, key, input) {
+        return toBytes(call('crypto', 'hmac', {
+          alg: String(alg), key: fromBytes(key), input: fromBytes(input)
+        }));
+      },
+      randomBytes: function (n) {
+        return toBytes(call('crypto', 'randomBytes', { n: Number(n) }));
+      },
+      aes: function (params) {
+        return toBytes(call('crypto', 'aes', {
+          mode: params.mode,
+          op: params.op,
+          key: fromBytes(params.key),
+          iv: fromBytes(params.iv),
+          data: fromBytes(params.data)
+        }));
+      }
+    },
+    fs: { storage: fsStorage },
+    config: {
+      get: function (key) { return call('config', 'get', { key: String(key) }); },
+      getRaw: function (key) { return call('config', 'getRaw', { key: String(key) }); },
+      getAll: function () { return call('config', 'getAll', null); },
+      onChange: function (handler) {
+        configListeners.push(handler);
+        return { dispose: function () {
+          const index = configListeners.indexOf(handler);
+          if (index >= 0) configListeners.splice(index, 1);
+        } };
+      }
+    },
+    i18n: {
+      t: function (key, params) {
+        return call('i18n', 't', { key: String(key), params: params === undefined ? null : params });
+      },
+      on: function (handler) {
+        localeListeners.push(handler);
+        return function () {
+          const index = localeListeners.indexOf(handler);
+          if (index >= 0) localeListeners.splice(index, 1);
+        };
+      }
+    },
+    notify: {
+      show: function (opts) {
+        const request = opts || {};
+        return call('notify', 'show', {
+          id: request.id === undefined ? null : String(request.id),
+          title: String(request.title),
+          body: String(request.body),
+          icon: request.icon === undefined ? null : String(request.icon),
+          urgency: request.urgency === undefined ? null : String(request.urgency)
+        });
+      }
     }
   };
+  const locale = JSON.parse(host.i18nInfo());
+  api.i18n.language = locale.language;
+  api.i18n.dir = locale.dir;
   globalThis.__motrix_plugin_api__ = api;
   globalThis.console = api.log;
 
@@ -1188,6 +1568,182 @@ lifecycle.onDeactivate(async () => { await storage.set('closed', true) })
             .invoke_hook(HookName::BeforeCreate, json!({}), Map::new())
             .expect_err("the lane is closed");
         assert_eq!(error.code(), FATAL_CODE);
+    }
+
+    #[test]
+    fn crypto_capability_answers_with_uint8array_values() {
+        let host = PluginHost::start(
+            "test.crypto",
+            r#"
+import { hooks, crypto } from 'motrix:plugin-api'
+function hex(bytes) {
+  let out = ''
+  for (let i = 0; i < bytes.length; i += 1) out += ('0' + bytes[i].toString(16)).slice(-2)
+  return out
+}
+hooks.beforeCreate((ctx) => {
+  const digest = crypto.hash('sha256', 'abc')
+  const random = crypto.randomBytes(8)
+  ctx.update({
+    sha256: hex(digest),
+    isBytes: digest instanceof Uint8Array,
+    randomLength: random.length,
+  })
+})
+"#,
+            &[],
+            PluginLimits::default(),
+        )
+        .expect("plugin boots");
+        let outcome = host
+            .invoke_hook(HookName::BeforeCreate, json!({}), Map::new())
+            .expect("hook runs");
+        assert_eq!(
+            outcome.patch.get("sha256"),
+            Some(&json!(
+                "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+            ))
+        );
+        assert_eq!(outcome.patch.get("isBytes"), Some(&json!(true)));
+        assert_eq!(outcome.patch.get("randomLength"), Some(&json!(8)));
+    }
+
+    #[test]
+    fn fs_storage_stays_inside_the_plugin_directory() {
+        let home = tempfile::tempdir().unwrap();
+        let launch = PluginLaunch {
+            storage_root: home.path().join("storage"),
+            permissions: vec!["fs.storage".to_string()],
+            ..PluginLaunch::bare(
+                "test.fs",
+                r#"
+import { hooks, fs } from 'motrix:plugin-api'
+hooks.beforeCreate(async (ctx) => {
+  await fs.storage.write('notes/a.txt', 'hello')
+  const text = await fs.storage.read('notes/a.txt')
+  const stat = await fs.storage.stat('notes/a.txt')
+  ctx.update({ text: text, size: stat.size, isFile: stat.isFile })
+  try {
+    await fs.storage.read('../../escape.txt')
+  } catch (error) {
+    ctx.update({ code: error.code })
+  }
+})
+"#,
+                &["fs.storage".to_string()],
+                PluginLimits::default(),
+            )
+        };
+        let host = PluginHost::start_with(launch).expect("plugin boots");
+        let outcome = host
+            .invoke_hook(HookName::BeforeCreate, json!({}), Map::new())
+            .expect("hook runs");
+        assert_eq!(outcome.patch.get("text"), Some(&json!("hello")));
+        assert_eq!(outcome.patch.get("size"), Some(&json!(5)));
+        assert_eq!(outcome.patch.get("isFile"), Some(&json!(true)));
+        assert_eq!(
+            outcome.patch.get("code"),
+            Some(&json!("plugin.fs.path_outside_sandbox"))
+        );
+        assert!(home.path().join("storage/notes/a.txt").is_file());
+    }
+
+    #[test]
+    fn a_capability_that_needs_a_permission_is_refused_without_one() {
+        let host = PluginHost::start(
+            "test.denied",
+            r#"
+import { hooks, fs } from 'motrix:plugin-api'
+hooks.beforeCreate(async (ctx) => {
+  try {
+    await fs.storage.exists('a.txt')
+  } catch (error) {
+    ctx.update({ code: error.code })
+  }
+})
+"#,
+            &[],
+            PluginLimits::default(),
+        )
+        .expect("plugin boots");
+        let outcome = host
+            .invoke_hook(HookName::BeforeCreate, json!({}), Map::new())
+            .expect("hook runs");
+        assert_eq!(outcome.patch.get("code"), Some(&json!(DENIED_CODE)));
+    }
+
+    #[test]
+    fn config_and_i18n_are_auto_injected_like_motrix() {
+        let mut defaults = Map::new();
+        defaults.insert("quality".into(), json!("high"));
+        let mut stored = Map::new();
+        stored.insert("quality".into(), json!("low"));
+        let mut current = BTreeMap::new();
+        current.insert("greeting".into(), "Bonjour {{name}}".into());
+        let mut fallback = BTreeMap::new();
+        fallback.insert("only.fallback".into(), "English".into());
+        let launch = PluginLaunch {
+            config: ConfigHost::new(stored, defaults, Vec::new()),
+            i18n: I18nHost::new("fr-FR", current, fallback),
+            ..PluginLaunch::bare(
+                "test.config",
+                r#"
+import { hooks, config, i18n } from 'motrix:plugin-api'
+hooks.beforeCreate(async (ctx) => {
+  const all = await config.getAll()
+  ctx.update({
+    quality: await config.get('quality'),
+    raw: await config.getRaw('quality'),
+    all: all,
+    greeting: i18n.t('greeting', { name: 'Ada' }),
+    fallback: i18n.t('only.fallback'),
+    language: i18n.language,
+    dir: i18n.dir,
+  })
+})
+"#,
+                &[],
+                PluginLimits::default(),
+            )
+        };
+        let host = PluginHost::start_with(launch).expect("plugin boots");
+        let outcome = host
+            .invoke_hook(HookName::BeforeCreate, json!({}), Map::new())
+            .expect("hook runs");
+        assert_eq!(outcome.patch.get("quality"), Some(&json!("low")));
+        assert_eq!(outcome.patch.get("raw"), Some(&json!("low")));
+        assert_eq!(outcome.patch.get("all"), Some(&json!({ "quality": "low" })));
+        assert_eq!(outcome.patch.get("greeting"), Some(&json!("Bonjour Ada")));
+        assert_eq!(outcome.patch.get("fallback"), Some(&json!("English")));
+        assert_eq!(outcome.patch.get("language"), Some(&json!("fr-FR")));
+        assert_eq!(outcome.patch.get("dir"), Some(&json!("ltr")));
+    }
+
+    #[test]
+    fn notify_reports_unavailable_in_a_runtime_without_notifications() {
+        let host = PluginHost::start(
+            "test.notify",
+            r#"
+import { hooks, notify } from 'motrix:plugin-api'
+hooks.beforeCreate(async (ctx) => {
+  try {
+    await notify.show({ title: 't', body: 'b' })
+  } catch (error) {
+    ctx.update({ code: error.code })
+  }
+})
+"#,
+            &["notify".to_string()],
+            PluginLimits::default(),
+        )
+        .expect("plugin boots");
+        let outcome = host
+            .invoke_hook(HookName::BeforeCreate, json!({}), Map::new())
+            .expect("hook runs");
+        assert_eq!(
+            outcome.patch.get("code"),
+            Some(&json!("plugin.capability.unavailable"))
+        );
     }
 
     #[test]

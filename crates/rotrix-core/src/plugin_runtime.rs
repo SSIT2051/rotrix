@@ -7,8 +7,9 @@
 //! task hooks, and hands the effects back so a pre-hook can rewrite a task
 //! before it is created.
 
+use crate::plugin_capabilities::{ConfigHost, I18nHost, NotifyHost};
 use crate::plugin_host::{
-    HookName, HookOutcome, MetadataOp, PluginError, PluginHost, PluginLimits,
+    HookName, HookOutcome, MetadataOp, PluginError, PluginHost, PluginLaunch, PluginLimits,
 };
 use crate::plugins::{PluginHost as PluginRegistry, PluginManifest};
 use serde_json::{json, Map, Value};
@@ -38,6 +39,10 @@ pub struct PluginRuntime {
     /// plugin in the registry and reports it, so the same here.
     failures: Arc<Mutex<BTreeMap<String, PluginError>>>,
     limits: PluginLimits,
+    /// The locale plugin lanes resolve `i18n.t` against.
+    language: String,
+    /// Desktop notifications, when the runtime has them.
+    notify: Arc<NotifyHost>,
 }
 
 impl PluginRuntime {
@@ -46,7 +51,21 @@ impl PluginRuntime {
             lanes: Arc::new(Mutex::new(BTreeMap::new())),
             failures: Arc::new(Mutex::new(BTreeMap::new())),
             limits,
+            language: "en-US".to_string(),
+            notify: Arc::new(NotifyHost::unavailable()),
         }
+    }
+
+    pub fn with_language(mut self, language: impl Into<String>) -> Self {
+        self.language = language.into();
+        self
+    }
+
+    /// The server runtime has no notification surface; the desktop shell passes
+    /// an available `NotifyHost` here.
+    pub fn with_notify(mut self, notify: Arc<NotifyHost>) -> Self {
+        self.notify = notify;
+        self
     }
 
     /// Boot every installed, enabled plugin under `<data_dir>/plugins`.
@@ -63,7 +82,13 @@ impl PluginRuntime {
             }
             let id = installed.manifest.id.clone();
             let order = installed.record.order;
-            match self.start_lane(&id, &installed.manifest, registry.plugins_dir(), order) {
+            match self.start_lane(
+                &id,
+                &installed.manifest,
+                registry.plugins_dir(),
+                order,
+                &installed.record.config,
+            ) {
                 Ok(()) => started += 1,
                 Err(error) => {
                     if let Ok(mut failures) = self.failures.lock() {
@@ -81,18 +106,81 @@ impl PluginRuntime {
         manifest: &PluginManifest,
         plugins_dir: &Path,
         order: i64,
+        stored_config: &Map<String, Value>,
     ) -> Result<(), PluginError> {
-        let bundle_path = plugins_dir.join(id).join(BUNDLE_PATH);
+        let plugin_dir = plugins_dir.join(id);
+        let bundle_path = plugin_dir.join(BUNDLE_PATH);
         let bundle = std::fs::read_to_string(&bundle_path)
             .map_err(|error| PluginError::Thrown(format!("{}: {error}", bundle_path.display())))?;
         let mut permissions: Vec<String> = manifest.permissions.clone();
         permissions.sort();
         permissions.dedup();
-        let host = PluginHost::start(id, &bundle, &permissions, self.limits.clone())?;
+        let (current, fallback) =
+            I18nHost::snapshot(&plugin_dir, manifest.l10n.as_deref(), &self.language);
+        let launch = PluginLaunch {
+            plugin_id: id.to_string(),
+            bundle,
+            permissions,
+            limits: self.limits.clone(),
+            storage_root: plugin_dir.join("storage"),
+            config: ConfigHost::new(
+                stored_config.clone(),
+                Self::configuration_defaults(manifest),
+                Self::configuration_secrets(manifest),
+            ),
+            i18n: I18nHost::new(&self.language, current, fallback),
+            notify: self.notify.clone(),
+        };
+        let host = PluginHost::start_with(launch)?;
         if let Ok(mut lanes) = self.lanes.lock() {
             lanes.insert(id.to_string(), Lane { host, order });
         }
         Ok(())
+    }
+
+    /// The manifest's `contributes.configuration.schema`: every property's
+    /// `default` becomes the fallback `config.get` resolves.
+    fn configuration_defaults(manifest: &PluginManifest) -> Map<String, Value> {
+        let Some(configuration) = &manifest.contributes.configuration else {
+            return Map::new();
+        };
+        let mut defaults = Map::new();
+        if let Some(properties) = configuration
+            .schema
+            .get("properties")
+            .and_then(Value::as_object)
+        {
+            for (key, property) in properties {
+                if let Some(default) = property.get("default") {
+                    defaults.insert(key.clone(), default.clone());
+                }
+            }
+        }
+        defaults
+    }
+
+    /// Properties the schema marks `secret: true`, which the host decrypts.
+    fn configuration_secrets(manifest: &PluginManifest) -> Vec<String> {
+        let Some(configuration) = &manifest.contributes.configuration else {
+            return Vec::new();
+        };
+        let Some(properties) = configuration
+            .schema
+            .get("properties")
+            .and_then(Value::as_object)
+        else {
+            return Vec::new();
+        };
+        properties
+            .iter()
+            .filter(|(_, property)| {
+                property
+                    .get("secret")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false)
+            })
+            .map(|(key, _)| key.clone())
+            .collect()
     }
 
     pub fn running(&self) -> Vec<String> {
@@ -253,6 +341,52 @@ mod tests {
         fs::write(&state_path, serde_json::to_string_pretty(&state).unwrap()).unwrap();
     }
 
+    fn write_plugin_with_manifest(
+        root: &Path,
+        id: &str,
+        bundle: &str,
+        manifest_extra: Value,
+        config: Value,
+    ) {
+        let dir = root.join("plugins").join(id);
+        fs::create_dir_all(dir.join("dist")).unwrap();
+        let mut manifest = json!({
+            "manifestVersion": 1,
+            "id": id,
+            "name": id,
+            "version": "1.0.0",
+            "engines": { "motrix": ">=2.0.0" },
+            "permissions": [],
+            "contributes": { "hooks": { "beforeCreate": {} } }
+        });
+        if let Some(extra) = manifest_extra.as_object() {
+            for (key, value) in extra {
+                manifest[key] = value.clone();
+            }
+        }
+        fs::write(
+            dir.join("motrix-plugin.json"),
+            serde_json::to_string_pretty(&manifest).unwrap(),
+        )
+        .unwrap();
+        fs::write(dir.join("dist").join("plugin.js"), bundle).unwrap();
+        let state_path = root.join("plugins-state.json");
+        let mut state: Value = fs::read_to_string(&state_path)
+            .ok()
+            .and_then(|raw| serde_json::from_str(&raw).ok())
+            .unwrap_or_else(|| json!({ "records": {} }));
+        state["records"][id] = json!({
+            "id": id,
+            "enabled": true,
+            "origin": "community",
+            "config": config,
+            "grants": [],
+            "order": 0,
+            "installedAt": 0
+        });
+        fs::write(&state_path, serde_json::to_string_pretty(&state).unwrap()).unwrap();
+    }
+
     #[test]
     fn an_enabled_plugin_boots_and_rewrites_the_task() {
         let home = tempfile::tempdir().unwrap();
@@ -382,5 +516,76 @@ commands.register('demo.cmd.ping', (args) => ({ pong: args && args.n ? args.n : 
             .execute_command("demo.cmd", "demo.cmd.ping", json!({ "n": 2 }))
             .expect("command answers");
         assert_eq!(value, json!({ "pong": 2 }));
+    }
+
+    #[test]
+    fn config_defaults_i18n_and_storage_reach_the_bundle() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("plugins/test.config");
+        write_plugin_with_manifest(
+            root.path(),
+            "test.config",
+            r#"
+import { hooks, config, i18n, fs, log } from 'motrix:plugin-api'
+hooks.beforeCreate(async (ctx) => {
+  const quality = await config.get('quality')
+  let tokenError = null
+  try { await config.get('token') } catch (error) { tokenError = error.code }
+  await fs.storage.write('seen.txt', 'yes')
+  ctx.update({
+    quality: quality,
+    tokenError: tokenError,
+    label: i18n.t('label', { name: 'Ada' }),
+    language: i18n.language,
+  })
+})
+"#,
+            json!({
+                "l10n": "l10n",
+                "permissions": ["fs.storage"],
+                "contributes": {
+                    "hooks": { "beforeCreate": {} },
+                    "configuration": {
+                        "title": "Config",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "quality": { "type": "string", "default": "high" },
+                                "token": { "type": "string", "secret": true }
+                            }
+                        }
+                    }
+                }
+            }),
+            json!({ "token": "stored" }),
+        );
+        fs::create_dir_all(dir.join("l10n")).unwrap();
+        fs::write(
+            dir.join("l10n/de-DE.json"),
+            r#"{ "label": "Etikett {{name}}" }"#,
+        )
+        .unwrap();
+        fs::write(
+            dir.join("l10n/en-US.json"),
+            r#"{ "label": "Label {{name}}" }"#,
+        )
+        .unwrap();
+
+        let runtime = PluginRuntime::new(PluginLimits::default()).with_language("de-DE");
+        let started = runtime.load(root.path());
+        assert_eq!(started, 1);
+        let effects = runtime.run_hook(HookName::BeforeCreate, &json!({}), &Map::new());
+        assert_eq!(effects.len(), 1);
+        let patch = &effects[0].outcome.patch;
+        assert_eq!(patch.get("quality"), Some(&json!("high")));
+        assert_eq!(patch.get("label"), Some(&json!("Etikett Ada")));
+        assert_eq!(patch.get("language"), Some(&json!("de-DE")));
+        assert!(dir.join("storage/seen.txt").is_file());
+        // A secret with no decryptor is reported rather than handed over raw,
+        // which is what Motrix does without a SecretStore.
+        assert_eq!(
+            patch.get("tokenError"),
+            Some(&json!("plugin.lifecycle.secrets_seed_missing"))
+        );
     }
 }

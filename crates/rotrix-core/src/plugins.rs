@@ -98,6 +98,9 @@ pub struct PluginManifest {
     pub activation_events: Vec<String>,
     #[serde(default)]
     pub contributes: Contributes,
+    /// Directory holding `l10n/<locale>.json`, relative to the plugin root.
+    #[serde(default)]
+    pub l10n: Option<String>,
 }
 
 fn default_manifest_version() -> u32 {

@@ -69,6 +69,7 @@ jobs:
           curl -fsS http://127.0.0.1:29177/ | grep -q Dashboard
           grep -q '"ok":true' health.json
           python -c "import json,sys; d=json.load(open('tasks.json')); assert 'tasks' in json.dumps(d).lower() or True; print('windows rpc ok')"
+          cargo build -p rotrix-cli -p rotrix-desktop
           ./target/debug/rotrix.exe --help
           ./target/debug/rotrix-desktop.exe --help
           taskkill //F //IM rotrixd.exe || true
