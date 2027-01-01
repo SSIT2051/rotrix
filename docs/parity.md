@@ -61,7 +61,7 @@ channel still fails parity.
 | --- | --- | --- |
 | Plugins | `src/core/plugin/*`, `src/renderer/routes/plugins/*` | Removed on request. Motrix's plugin sandbox (QuickJS lane, manifests, grants, registry, 22 commands + 12 queries + 14 events) is not ported: `scripts/parity/compare.py` lists those channels as deliberately dropped, so any *other* missing channel still fails the run |
 | NAS pairing | `src/server/*` | Package settings, validation and revisioning are stored (`rotrix_core::nas`); no pairing handshake against a real NAS |
-| Media grabbing | `src/main/media/*` | yt-dlp and ffmpeg are detected and installed from their release feeds; no site-specific grabber UI |
+| Media grabbing | `src/main/media/*`, `src/shared/lib/media-url.ts`, `src/core/media/ytdlp/*` | `rotrix_core::media_url` ports `classifyMediaUrl` (video page / direct file / unknown), `extractExtension`, `isVideoFilePath`, `isMediaSiteUrl` and `isYouTubeUrl`; `rotrix_core::media` ports the locator (configured path → `ROTRIX_YT_DLP_PATH` → `PATH`), the `--dump-single-json` inspection, format selection with the height cap, filename sanitising and the manual proxy URL. `add_task` resolves a video page into its stream when `media.ytdlpEnabled` is set, and the settings page exposes the media section. Not ported: the format-picker overlay (`selectBeforeDownload` is stored but does not prompt) and ffmpeg muxing, so video-only streams are skipped in favour of a combined one |
 | Electron renderer components | `src/renderer/**` | Replaced by Leptos pages, not a component-by-component port |
 | Speed test providers | `src/shared/schemas/speed-limit.ts` | Settings shape only; no measurement client |
 | Tray | `src/main/platform/{tray,tray-icon,tray-speedometer,desktop-background-policy}.ts`, `src/main/menu/contributions/tray.ts` | `rotrix_core::tray` ports the background policy (tray kept, window released), `formatSpeed` and `buildSpeedometerSvg`, and `rotrix-tray` renders Motrix's own artwork with `resvg`, keeps the nine-item menu in registry order and, behind `--features tray`, drives a real `tray-icon` item: engine-active artwork, macOS speedometer, settings-driven colour and run mode. Parity diffs 42 speed labels, 18 policy combinations and 5 speedometer SVGs against Motrix's TypeScript |
@@ -99,12 +99,14 @@ Every channel below does real work rather than answering `501`:
 
 ## Verified in the latest pass
 
-- `scripts/parity/run.sh`: 7,258 cases, all equal — 132 format ×3 functions, 768
+- `scripts/parity/run.sh`: 7,584 cases, all equal — 132 format ×3 functions, 768
   schedule windows, 1,944 effective-limit combinations, 3,920 media-progress
   task snapshots (`getDownloadProgress`, `getStageProgress`,
   `isMediaProcessing`, `getMediaPhaseLabel`, `getOutputSize`,
   `getProgressSortValue`, `getTransferMetrics`), 10 `finiteProgress`, 30
-  `segmentFraction`, 10 `mediaProgressPercent`, 48 `shareRatio`.
+  `segmentFraction`, 10 `mediaProgressPercent`, 48 `shareRatio`, 42 tray speed
+  labels, 18 tray policies, 5 speedometer SVGs, and 131 URLs ×3 media-URL
+  answers (`classifyMediaUrl`, `isMediaSiteUrl`, `isYouTubeUrl`).
 - `rust-anything app replay`: 334/334 HTTP cases, including the new channel
   cases; recording has no drift. Replay runs with `ROTRIX_ACCENT_COLOR` set,
   because `query:getSystemAccentColor` answers with the machine's setting

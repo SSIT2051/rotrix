@@ -378,12 +378,60 @@ impl AppSettings {
     }
 }
 
+/// Media extraction (yt-dlp) settings, from `src/shared/schemas/media-settings.ts`.
+/// Opt-in: `ytdlpEnabled` defaults to false so settings that predate it never
+/// start handing links to an external binary.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct MediaSettings {
+    pub ffmpeg_binary_path: String,
+    pub ffmpeg_staging_mb: u32,
+    pub ffmpeg_op_timeout_sec: u32,
+    pub select_before_download: bool,
+    pub auto_download_after_selection_timeout: bool,
+    pub ytdlp_enabled: bool,
+    pub ytdlp_binary_path: String,
+    /// yt-dlp `-f` selector; empty means "the best stream this build can save".
+    pub ytdlp_format: String,
+    /// `null`, or one of 2160/1080/720.
+    pub ytdlp_max_height: Option<u32>,
+}
+
+impl Default for MediaSettings {
+    fn default() -> Self {
+        Self {
+            ffmpeg_binary_path: String::new(),
+            ffmpeg_staging_mb: 4096,
+            ffmpeg_op_timeout_sec: 1800,
+            select_before_download: false,
+            auto_download_after_selection_timeout: false,
+            ytdlp_enabled: false,
+            ytdlp_binary_path: String::new(),
+            ytdlp_format: String::new(),
+            ytdlp_max_height: None,
+        }
+    }
+}
+
+impl MediaSettings {
+    fn normalize(&mut self) {
+        self.ffmpeg_staging_mb = self.ffmpeg_staging_mb.clamp(256, 65536);
+        self.ffmpeg_op_timeout_sec = self.ffmpeg_op_timeout_sec.clamp(60, 3600);
+        self.ytdlp_max_height = match self.ytdlp_max_height {
+            Some(height) if matches!(height, 2160 | 1080 | 720) => Some(height),
+            _ => None,
+        };
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
     pub version: u32,
     pub engine: EngineSettings,
     pub app: AppSettings,
+    #[serde(default)]
+    pub media: MediaSettings,
     pub proxy: ProxySettings,
     pub tracker: TrackerSettings,
     pub speed_limit: SpeedLimitSettings,
@@ -400,6 +448,7 @@ impl Default for Settings {
             version: SETTINGS_VERSION,
             engine: EngineSettings::default(),
             app: AppSettings::default(),
+            media: MediaSettings::default(),
             proxy: ProxySettings::default(),
             tracker: TrackerSettings::default(),
             speed_limit: SpeedLimitSettings::default(),
@@ -415,6 +464,7 @@ impl Settings {
         self.version = SETTINGS_VERSION;
         self.engine.normalize();
         self.app.normalize();
+        self.media.normalize();
         if !matches!(self.proxy.mode.as_str(), "none" | "system" | "manual") {
             self.proxy.mode = "none".into();
         }

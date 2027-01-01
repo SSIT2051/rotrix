@@ -23,6 +23,9 @@ BUCKETS = [
     "traySpeed",
     "trayPolicy",
     "traySvg",
+    "mediaClassify",
+    "mediaSite",
+    "mediaYouTube",
 ]
 
 CASE_KEYS = {
@@ -39,6 +42,9 @@ CASE_KEYS = {
     "traySpeed": "traySpeed",
     "trayPolicy": "trayPolicy",
     "traySvg": "traySvg",
+    "mediaClassify": "mediaUrls",
+    "mediaSite": "mediaUrls",
+    "mediaYouTube": "mediaUrls",
 }
 
 # Rotrix dropped third-party plugin support on request: no plugin sandbox, no

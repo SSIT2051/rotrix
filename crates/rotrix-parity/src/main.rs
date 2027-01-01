@@ -31,6 +31,8 @@ struct Cases {
     tray_policy: Vec<TrayPolicyCase>,
     #[serde(rename = "traySvg")]
     tray_svg: Vec<TraySvgCase>,
+    #[serde(rename = "mediaUrls")]
+    media_urls: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -129,6 +131,12 @@ struct Expected {
     tray_policy: Vec<Value>,
     #[serde(rename = "traySvg")]
     tray_svg: Vec<String>,
+    #[serde(rename = "mediaClassify")]
+    media_classify: Vec<String>,
+    #[serde(rename = "mediaSite")]
+    media_site: Vec<bool>,
+    #[serde(rename = "mediaYouTube")]
+    media_youtube: Vec<bool>,
 }
 
 #[derive(Serialize)]
@@ -437,6 +445,28 @@ fn main() -> Result<(), Box<dyn Error>> {
                     )
                 })
                 .collect();
+            let media_classify: Vec<String> = cases
+                .media_urls
+                .iter()
+                .map(|url| {
+                    match rotrix_core::media_url::classify_media_url(url) {
+                        rotrix_core::media_url::MediaUrlKind::VideoPage => "video-page",
+                        rotrix_core::media_url::MediaUrlKind::DirectFile => "direct-file",
+                        rotrix_core::media_url::MediaUrlKind::Unknown => "unknown",
+                    }
+                    .to_string()
+                })
+                .collect();
+            let media_site: Vec<bool> = cases
+                .media_urls
+                .iter()
+                .map(|url| rotrix_core::media_url::is_media_site_url(url))
+                .collect();
+            let media_youtube: Vec<bool> = cases
+                .media_urls
+                .iter()
+                .map(|url| rotrix_core::media_url::is_youtube_url(url))
+                .collect();
             let expected = Expected {
                 format,
                 speed,
@@ -451,6 +481,9 @@ fn main() -> Result<(), Box<dyn Error>> {
                 tray_speed,
                 tray_policy,
                 tray_svg,
+                media_classify,
+                media_site,
+                media_youtube,
             };
             std::fs::write(out_path, serde_json::to_string(&expected)?)?;
             Ok(())

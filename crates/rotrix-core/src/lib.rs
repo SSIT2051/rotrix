@@ -23,6 +23,8 @@ pub mod format;
 pub mod graphics_recovery;
 pub mod i18n;
 pub mod legacy_import;
+pub mod media;
+pub mod media_url;
 pub mod model;
 pub mod nas;
 pub mod nat;

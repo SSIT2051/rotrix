@@ -324,6 +324,8 @@ fn settings_page(data: &ViewData) -> impl IntoView {
         "Connections and retries",
     );
     let speed_title = t_or(data, "settings.downloads.speedLimit.title", "Speed limits");
+    let media_title = t_or(data, "settings.media.title", "Media extraction");
+    let media = &data.settings.media;
     let general_title = t_or(data, "settings.appearance.themeAndEffects", "General");
     let save = data.t("common.save");
     view! {
@@ -384,6 +386,42 @@ fn settings_page(data: &ViewData) -> impl IntoView {
                             <option value="decimal" selected=app.byte_unit_system == "decimal">"Decimal (KB)"</option>
                             <option value="binary" selected=app.byte_unit_system == "binary">"Binary (KiB)"</option>
                         </select>
+                    </div>
+                </div>
+
+                <div class="section-title" style="margin-top:22px">{media_title}</div>
+                <div class="form-grid">
+                    <div class="field">
+                        <label class="checkbox">
+                            <input type="checkbox" name="ytdlpEnabled" checked=media.ytdlp_enabled/>
+                            <span>{t_or(data, "settings.media.ytdlpEnabled", "Extract media pages with yt-dlp")}</span>
+                        </label>
+                        <span class="hint">{t_or(data, "settings.media.ytdlpEnabledHint", "Video pages (YouTube, Vimeo, bilibili, …) are resolved into a stream instead of being downloaded as HTML.")}</span>
+                    </div>
+                    <div class="field">
+                        <label>{t_or(data, "settings.media.ytdlpBinaryPath", "yt-dlp binary path")}</label>
+                        <input type="text" name="ytdlpBinaryPath" placeholder="yt-dlp" value=media.ytdlp_binary_path.clone()/>
+                        <span class="hint">{t_or(data, "settings.media.ytdlpBinaryPathHint", "Empty means: look on PATH, then ROTRIX_YT_DLP_PATH.")}</span>
+                    </div>
+                    <div class="field">
+                        <label>{t_or(data, "settings.media.ytdlpMaxHeight", "Maximum height")}</label>
+                        <select name="ytdlpMaxHeight">
+                            <option value="" selected=media.ytdlp_max_height.is_none()>{t_or(data, "settings.media.maxHeightNone", "Best available")}</option>
+                            <option value="2160" selected=media.ytdlp_max_height == Some(2160)>"2160p"</option>
+                            <option value="1080" selected=media.ytdlp_max_height == Some(1080)>"1080p"</option>
+                            <option value="720" selected=media.ytdlp_max_height == Some(720)>"720p"</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label>{t_or(data, "settings.media.ytdlpFormat", "yt-dlp format selector")}</label>
+                        <input type="text" name="ytdlpFormat" placeholder="best" value=media.ytdlp_format.clone()/>
+                        <span class="hint">{t_or(data, "settings.media.ytdlpFormatHint", "Empty picks the best stream saved without muxing.")}</span>
+                    </div>
+                    <div class="field">
+                        <label class="checkbox">
+                            <input type="checkbox" name="selectBeforeDownload" checked=media.select_before_download/>
+                            <span>{t_or(data, "settings.media.selectBeforeDownload", "Ask which quality to download")}</span>
+                        </label>
                     </div>
                 </div>
 

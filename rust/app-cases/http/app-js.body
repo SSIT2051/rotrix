@@ -466,6 +466,13 @@
       speedLimit: {
         base: { download: Number(data.baseDownload) * 1024, upload: Number(data.baseUpload) * 1024 },
       },
+      media: {
+        ytdlpEnabled: form.ytdlpEnabled.checked,
+        ytdlpBinaryPath: data.ytdlpBinaryPath,
+        ytdlpFormat: data.ytdlpFormat,
+        ytdlpMaxHeight: data.ytdlpMaxHeight ? Number(data.ytdlpMaxHeight) : null,
+        selectBeforeDownload: form.selectBeforeDownload.checked,
+      },
     };
     try {
       const next = await command("command:updateSettings", patch);

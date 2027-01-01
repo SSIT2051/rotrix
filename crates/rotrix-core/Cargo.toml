@@ -22,6 +22,8 @@ chrono.workspace = true
 dirs.workspace = true
 tracing.workspace = true
 getrandom.workspace = true
+url.workspace = true
+regex.workspace = true
 librqbit = { version = "9.1.0", default-features = false, features = ["rust-tls"] }
 librqbit-bencode = { version = "9.1.0", default-features = false }
 librqbit-upnp = { version = "9.1.0", default-features = false }

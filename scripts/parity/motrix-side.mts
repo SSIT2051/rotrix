@@ -25,6 +25,7 @@ const shareMod = await load('src/shared/utils/share-ratio.ts')
 const trayIconMod = await load('src/main/platform/tray-icon.ts')
 const traySpeedMod = await load('src/main/platform/tray-speedometer.ts')
 const trayPolicyMod = await load('src/main/platform/desktop-background-policy.ts')
+const mediaUrlMod = await load('src/shared/lib/media-url.ts')
 const commands = (await load('src/shared/protocol/commands.ts')).Commands
 const queries = (await load('src/shared/protocol/queries.ts')).Queries
 const events = (await load('src/shared/protocol/events.ts')).Events
@@ -317,9 +318,144 @@ const traySvgCases = [
   { uploadSpeed: 0.4, downloadSpeed: 1023, unitSystem: 'decimal' },
 ]
 
+const mediaUrls = [
+  'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+  'https://youtube.com/watch?v=dQw4w9WgXcQ&list=PL123&t=42s',
+  'https://m.youtube.com/watch?v=abc_123-XYZ',
+  'https://music.youtube.com/watch?v=abcDEF12345',
+  'https://www.youtube.com/shorts/abc123',
+  'https://www.youtube.com/live/abc123',
+  'https://www.youtube.com/embed/abc123',
+  'https://www.youtube.com/v/abc123',
+  'https://www.youtube.com/shorts/abc123/',
+  'https://youtu.be/dQw4w9WgXcQ',
+  'https://youtu.be/dQw4w9WgXcQ?t=5',
+  'https://youtu.be/',
+  'https://www.youtube.com/embed/abc123?autoplay=1',
+  'https://www.youtube-nocookie.com/embed/abc123',
+  'https://www.youtube-nocookie.com/',
+  'https://www.youtube.com/watch?v=',
+  'https://www.youtube.com/watch?list=PL123',
+  'https://www.youtube.com/feed/subscriptions',
+  'https://www.youtube.com/results?search_query=rust',
+  'https://www.youtube.com/@somechannel',
+  'https://www.youtube.com/watch.mp4',
+  'https://www.youtube.com/',
+  'https://vimeo.com/123456789',
+  'https://vimeo.com/123456789/abcdef123',
+  'https://vimeo.com/channels/staffpicks/123456789',
+  'https://vimeo.com/groups/name/videos/123456789',
+  'https://vimeo.com/showcase/12345/video/67890',
+  'https://vimeo.com/not-a-video',
+  'https://player.vimeo.com/video/123456789',
+  'https://player.vimeo.com/123456789',
+  'https://www.dailymotion.com/video/x8abc12',
+  'https://www.dailymotion.com/embed/video/x8abc12',
+  'https://dai.ly/x8abc12',
+  'https://www.twitch.tv/videos/123456789',
+  'https://www.twitch.tv/someone/clip/SomeClip',
+  'https://clips.twitch.tv/SomeClip',
+  'https://www.twitch.tv/someone',
+  'https://www.tiktok.com/@someone/video/1234567890',
+  'https://www.tiktok.com/@someone',
+  'https://www.instagram.com/reel/ABC123_-/',
+  'https://www.instagram.com/p/ABC123/',
+  'https://www.facebook.com/watch?v=1234567890',
+  'https://www.facebook.com/watch/',
+  'https://www.facebook.com/watch',
+  'https://www.facebook.com/someone/videos/1234567890',
+  'https://www.facebook.com/reel/123456789',
+  'https://www.facebook.com/someone/posts/123',
+  'https://www.nicovideo.jp/watch/sm12345678',
+  'https://www.nicovideo.jp/watch/12345678',
+  'https://www.nicovideo.jp/watch/abc',
+  'https://rutube.ru/video/0123456789abcdef0123456789abcdef/',
+  'https://rutube.ru/video/short/',
+  'https://www.loom.com/share/0123456789abcdef0123456789abcdef',
+  'https://www.loom.com/embed/0123456789abcdef0123456789abcdef',
+  'https://www.loom.com/my-videos',
+  'https://www.ted.com/talks/some_speaker_title',
+  'https://www.ted.com/speakers/someone',
+  'https://www.bilibili.com/video/BV1xx411c7mD',
+  'https://www.bilibili.com/video/av170001',
+  'https://m.bilibili.com/video/BV1xx411c7mD',
+  'https://www.bilibili.com/bangumi/play/ep12345',
+  'https://www.bilibili.com/bangumi/play/ss678',
+  'https://www.bilibili.com/read/cv123',
+  'https://player.bilibili.com/player.html?bvid=BV1xx411c7mD',
+  'https://player.bilibili.com/player.html?aid=170001',
+  'https://player.bilibili.com/player.html?bvid=bad',
+  'https://player.bilibili.com/player.html',
+  'https://example.com/files/report.pdf',
+  'https://example.com/files/archive.tar.gz',
+  'https://example.com/files/CLIP.MP4',
+  'https://example.com/download?file=video.mkv',
+  'https://example.com/files/a%20b.mp4',
+  'https://example.com/files/a%2Fb.mp4',
+  'https://example.com/folder.mp4/file',
+  'https://example.com/.hidden',
+  'https://github.com/owner/repo/releases/download/v1.2.3/tool-linux.tar.gz',
+  'https://github.com/owner/repo/releases/latest/download/tool.dmg',
+  'https://github.com/owner/repo/releases/tag/v1.2.3',
+  'https://github.com/owner/repo/blob/main/README.md',
+  'https://rr1---sn-abc.googlevideo.com/videoplayback?expire=1&id=o-abc',
+  'https://googlevideo.com/videoplayback',
+  'https://googlevideo.com/other',
+  'https://example.com/video.m3u8',
+  'https://example.com/manifest.mpd',
+  'https://example.com/index.html',
+  'https://example.com/',
+  'https://example.com',
+  'https://user:pass@youtube.com/watch?v=abc',
+  'https://user@example.com/file.mp4',
+  'ftp://example.com/file.mp4',
+  'magnet:?xt=urn:btih:0123456789abcdef',
+  'not a url',
+  '',
+  'https://example.com/%zz/a.mp4',
+  'https://example.com/100%/a',
+  'file:///tmp/video.mp4',
+  'http://example.com:8080/files/movie.webm',
+  'https://WWW.YouTube.COM/watch?v=abc123',
+  'https://www.youtube.com./watch?v=abc123',
+  'https://notyoutube.com/watch?v=abc123',
+  'https://youtube.com.evil.example/watch?v=abc123',
+  'https://sub.vimeo.com/123',
+  'https://example.com/a.TS',
+  'https://example.com/torrent.torrent',
+  'https://soundcloud.com/artist/track',
+  'https://on.soundcloud.com/abc',
+  'https://www.reddit.com/r/rust/',
+  'https://redd.it/abc',
+  'https://x.com/user/status/123',
+  'https://t.co/abc',
+  'https://vk.com/video-123_456',
+  'https://ok.ru/video/123',
+  'https://www.pinterest.com/pin/123/',
+  'https://pin.it/abc',
+  'https://streamable.com/abc',
+  'https://bandcamp.com/track/abc',
+  'https://www.mixcloud.com/user/show/',
+  'https://archive.org/details/abc',
+  'https://imgur.com/abc',
+  'https://9gag.com/gag/abc',
+  'https://www.linkedin.com/posts/abc',
+  'https://www.wistia.com/medias/abc',
+  'https://rumble.com/v123-abc.html',
+  'https://odysee.com/@abc:1/video',
+  'https://bitchute.com/video/abc',
+  'https://peertube.fr/w/abc',
+  'https://media.ccc.de/v/abc',
+  'https://www.snapchat.com/add/abc',
+  'https://likee.video/@abc',
+  'https://www.instagram.com/',
+  'https://www.tiktok.com/',
+]
+
 caseFile.traySpeed = traySpeedCases
 caseFile.trayPolicy = trayPolicyCases
 caseFile.traySvg = traySvgCases
+caseFile.mediaUrls = mediaUrls
 
 expected.traySpeed = traySpeedCases.map((c) =>
   trayIconMod.formatSpeed(
@@ -339,9 +475,13 @@ expected.traySvg = traySvgCases.map((c) =>
   )
 )
 
+expected.mediaClassify = mediaUrls.map((value) => mediaUrlMod.classifyMediaUrl(value))
+expected.mediaSite = mediaUrls.map((value) => mediaUrlMod.isMediaSiteUrl(value))
+expected.mediaYouTube = mediaUrls.map((value) => mediaUrlMod.isYouTubeUrl(value))
+
 writeFileSync(path.join(outDir, 'cases.json'), JSON.stringify(caseFile))
 writeFileSync(path.join(outDir, 'expected.json'), JSON.stringify(expected))
 writeFileSync(path.join(outDir, 'catalog-expected.json'), JSON.stringify(catalog))
 console.log(
-  `motrix-side: ${caseFile.format.length} format, ${caseFile.window.length} window, ${caseFile.limits.length} limit, ${caseFile.progress.length} progress, ${caseFile.share.length} share cases, ${catalog.commands.length}/${catalog.queries.length}/${catalog.events.length} channels`
+  `motrix-side: ${caseFile.format.length} format, ${caseFile.window.length} window, ${caseFile.limits.length} limit, ${caseFile.progress.length} progress, ${caseFile.share.length} share cases, ${mediaUrls.length} media URLs, ${catalog.commands.length}/${catalog.queries.length}/${catalog.events.length} channels`
 )

@@ -357,6 +357,27 @@ impl TaskManager {
             return Err(TaskError::Invalid("no uri".into()));
         }
         let settings = self.settings.read().await.clone();
+        let mut options = options;
+        let mut uris = uris;
+        // A video page is not a file: hand it to the extractor, which answers
+        // with the stream URL and a title to save it under.
+        if let Some(first) = uris.first().cloned() {
+            if crate::media::wants_extraction(&first, &settings.media) {
+                let proxy = crate::media::proxy_url_for_download(&settings.proxy);
+                let stream = crate::media::resolve(&first, &settings.media, proxy.as_deref())
+                    .await
+                    .map_err(|error| match error {
+                        crate::media::MediaError::Disabled => {
+                            TaskError::Invalid("media extraction is disabled".into())
+                        }
+                        other => TaskError::Invalid(other.to_string()),
+                    })?;
+                uris = vec![stream.url];
+                if options.filename.is_none() {
+                    options.filename = Some(stream.filename);
+                }
+            }
+        }
         let save_dir = options
             .save_dir
             .filter(|d| !d.trim().is_empty())
@@ -1230,6 +1251,98 @@ mod tests {
             TaskManager::new(store, settings, dir.path().to_path_buf(), EventBus::new()),
             dir,
         )
+    }
+
+    /// A stand-in yt-dlp that answers with a fixed dump, so the extractor path
+    /// is exercised without the network.
+    #[cfg(unix)]
+    fn stub_ytdlp(dir: &std::path::Path, body: &str) -> String {
+        use std::os::unix::fs::PermissionsExt;
+        let path = dir.join("yt-dlp-stub.sh");
+        std::fs::write(&path, body).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        path.to_string_lossy().into_owned()
+    }
+
+    #[tokio::test]
+    #[cfg(unix)]
+    async fn a_video_page_is_resolved_into_its_stream() {
+        let dir = tempfile::tempdir().unwrap();
+        let dump = r#"{"id":"abc","title":"A Video","ext":"mp4","formats":[
+            {"format_id":"22","ext":"mp4","height":720,"vcodec":"avc1","acodec":"mp4a","tbr":1500.0,"url":"https://cdn.example/stream/22.mp4"}],
+            "http_headers":{"User-Agent":"UA","Referer":"https://www.youtube.com/"}}"#;
+        let binary = stub_ytdlp(
+            dir.path(),
+            &format!("#!/bin/sh\ncat <<'JSON'\n{dump}\nJSON\n"),
+        );
+
+        let store = SettingsStore::in_data_dir(dir.path());
+        let mut settings = Settings::default();
+        settings.app.default_save_dir = dir.path().to_string_lossy().into_owned();
+        settings.media.ytdlp_enabled = true;
+        settings.media.ytdlp_binary_path = binary;
+        let manager = TaskManager::new(store, settings, dir.path().to_path_buf(), EventBus::new());
+
+        let task = manager
+            .add_task(
+                vec!["https://www.youtube.com/watch?v=abc".into()],
+                AddTaskOptions::default(),
+            )
+            .await
+            .expect("the page resolves");
+        assert_eq!(
+            task.uris,
+            vec!["https://cdn.example/stream/22.mp4".to_string()]
+        );
+        assert_eq!(task.filename, "A Video.mp4");
+    }
+
+    #[tokio::test]
+    #[cfg(unix)]
+    async fn a_failing_extractor_reports_why() {
+        let dir = tempfile::tempdir().unwrap();
+        let binary = stub_ytdlp(
+            dir.path(),
+            "#!/bin/sh\necho 'ERROR: Unsupported URL' >&2\nexit 1\n",
+        );
+
+        let store = SettingsStore::in_data_dir(dir.path());
+        let mut settings = Settings::default();
+        settings.app.default_save_dir = dir.path().to_string_lossy().into_owned();
+        settings.media.ytdlp_enabled = true;
+        settings.media.ytdlp_binary_path = binary;
+        let manager = TaskManager::new(store, settings, dir.path().to_path_buf(), EventBus::new());
+
+        let error = manager
+            .add_task(
+                vec!["https://www.youtube.com/watch?v=abc".into()],
+                AddTaskOptions::default(),
+            )
+            .await
+            .expect_err("the extractor fails");
+        assert!(error.to_string().contains("Unsupported URL"), "{error}");
+        assert!(manager.list_tasks(None, None).await.is_empty());
+    }
+
+    #[tokio::test]
+    #[cfg(unix)]
+    async fn extraction_off_keeps_the_link_as_a_plain_download() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = SettingsStore::in_data_dir(dir.path());
+        let mut settings = Settings::default();
+        settings.app.default_save_dir = dir.path().to_string_lossy().into_owned();
+        let manager = TaskManager::new(store, settings, dir.path().to_path_buf(), EventBus::new());
+        let task = manager
+            .add_task(
+                vec!["https://www.youtube.com/watch?v=abc".into()],
+                AddTaskOptions::default(),
+            )
+            .await
+            .expect("a task is still created");
+        assert_eq!(
+            task.uris,
+            vec!["https://www.youtube.com/watch?v=abc".to_string()]
+        );
     }
 
     async fn rqbit_manager() -> (Arc<TaskManager>, tempfile::TempDir) {
