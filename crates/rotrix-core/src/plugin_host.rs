@@ -22,7 +22,7 @@ use rquickjs::{Context, Ctx, Function, Object, Runtime, Value as JsValue};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::Arc;
@@ -59,7 +59,7 @@ fn required_permissions(capability: &str) -> Option<&'static [&'static str]> {
 }
 
 /// Capability methods that need a granted permission, from `EFFECTFUL`.
-const EFFECTFUL: [(&str, &[&str]); 12] = [
+const EFFECTFUL: [(&str, &[&str]); 13] = [
     (
         "storage",
         &["get", "set", "compareAndSet", "delete", "keys"],
@@ -71,6 +71,10 @@ const EFFECTFUL: [(&str, &[&str]); 12] = [
     ("commands", &["execute"]),
     ("notify", &["show"]),
     ("http", &["request", "get", "post"]),
+    (
+        "ffmpeg",
+        &["available", "probe", "run", "transcode", "extractAudio"],
+    ),
     ("crypto", &["hash", "hmac", "randomBytes", "aes"]),
     ("config", &["get", "getRaw", "getAll", "onChange"]),
     ("i18n", &["t", "on"]),
@@ -253,6 +257,8 @@ pub struct PluginLaunch {
     pub notify: Arc<NotifyHost>,
     /// Outbound HTTP, confined to the manifest's host permissions.
     pub http: crate::http::HttpHost,
+    /// The ffmpeg binary the runtime detected.
+    pub ffmpeg: Arc<crate::ffmpeg::FfmpegHost>,
 }
 
 impl PluginLaunch {
@@ -276,6 +282,7 @@ impl PluginLaunch {
             i18n: I18nHost::new("en-US", Default::default(), Default::default()),
             notify: Arc::new(NotifyHost::unavailable()),
             http: crate::http::HttpHost::default(),
+            ffmpeg: crate::ffmpeg::FfmpegHost::default().into(),
         }
     }
 }
@@ -477,6 +484,7 @@ struct LaneState {
     i18n: I18nHost,
     notify: Arc<NotifyHost>,
     http: crate::http::HttpHost,
+    ffmpeg: Arc<crate::ffmpeg::FfmpegHost>,
     /// The file scope for the hook that is running, when the payload names one.
     task: Option<crate::plugin_capabilities::FsTaskHost>,
     logs: Vec<PluginLogLine>,
@@ -556,6 +564,7 @@ fn run_lane(
         i18n: launch.i18n,
         notify: launch.notify,
         http: launch.http,
+        ffmpeg: launch.ffmpeg,
         task: None,
         logs: Vec::new(),
         hook_metadata: Map::new(),
@@ -1123,6 +1132,84 @@ fn capability_call(
                 crate::http::ResponseType::Text,
             ))
         }
+        ("ffmpeg", "available") => Ok(Value::Bool(state.ffmpeg.detection().available)),
+        ("ffmpeg", "probe") => {
+            let path = text("path");
+            let info = state
+                .ffmpeg
+                .probe(Path::new(&path))
+                .map_err(capability_error)?;
+            Ok(json!({
+                "durationMs": info.duration_ms,
+                "format": info.format,
+                "streams": info
+                    .streams
+                    .iter()
+                    .map(|stream| json!({ "type": stream.kind, "codec": stream.codec }))
+                    .collect::<Vec<_>>(),
+            }))
+        }
+        ("ffmpeg", "run") => {
+            let argv: Vec<String> = args
+                .get("argv")
+                .and_then(Value::as_array)
+                .map(|items| {
+                    items
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_string)
+                        .collect()
+                })
+                .unwrap_or_default();
+            let output = text("outputPath");
+            let run = state
+                .ffmpeg
+                .run(
+                    &argv,
+                    Path::new(&output),
+                    args.get("timeoutMs").and_then(Value::as_u64),
+                    args.get("expectedDurationMs")
+                        .and_then(Value::as_u64)
+                        .unwrap_or(0),
+                )
+                .map_err(capability_error)?;
+            Ok(ffmpeg_run_json(&run))
+        }
+        ("ffmpeg", "transcode") => {
+            let input = text("input");
+            let output = text("output");
+            let run = state
+                .ffmpeg
+                .transcode(
+                    Path::new(&input),
+                    Path::new(&output),
+                    args.get("videoCodec").and_then(Value::as_str),
+                    args.get("audioCodec").and_then(Value::as_str),
+                    args.get("timeoutMs").and_then(Value::as_u64),
+                    args.get("expectedDurationMs")
+                        .and_then(Value::as_u64)
+                        .unwrap_or(0),
+                )
+                .map_err(capability_error)?;
+            Ok(ffmpeg_run_json(&run))
+        }
+        ("ffmpeg", "extractAudio") => {
+            let input = text("input");
+            let output = text("output");
+            let run = state
+                .ffmpeg
+                .extract_audio(
+                    Path::new(&input),
+                    Path::new(&output),
+                    args.get("codec").and_then(Value::as_str),
+                    args.get("timeoutMs").and_then(Value::as_u64),
+                    args.get("expectedDurationMs")
+                        .and_then(Value::as_u64)
+                        .unwrap_or(0),
+                )
+                .map_err(capability_error)?;
+            Ok(ffmpeg_run_json(&run))
+        }
         ("config", "get") => Ok(state.config.get(key).map_err(capability_error)?),
         ("config", "getRaw") => Ok(state.config.get_raw(key)),
         ("config", "getAll") => Ok(Value::Object(
@@ -1192,6 +1279,22 @@ fn bytes_arg(args: &Value, name: &str) -> Result<Vec<u8>, PluginError> {
 }
 
 /// A capability's coded failure keeps its Motrix code; a plain one is a throw.
+fn ffmpeg_run_json(run: &crate::ffmpeg::FfmpegRun) -> Value {
+    json!({
+        "id": run.id,
+        "outputPath": run.output_path.to_string_lossy(),
+        "progress": run
+            .progress
+            .iter()
+            .map(|progress| json!({
+                "percent": progress.percent,
+                "speed": progress.speed,
+                "timeMs": progress.time_ms,
+            }))
+            .collect::<Vec<_>>(),
+    })
+}
+
 fn capability_error(error: CapabilityError) -> PluginError {
     match error.code {
         Some(code) => PluginError::Guest {
@@ -1395,6 +1498,26 @@ fn prelude() -> &'static str {
     }
   };
 
+  const ffmpegApi = {
+    available: function () {
+      return call('ffmpeg', 'available', {});
+    },
+    probe: function (path) {
+      return call('ffmpeg', 'probe', { path: String(path) });
+    },
+    run: function (opts) {
+      const options = Object.assign({}, opts || {});
+      options.argv = (options.argv || []).map(String);
+      return call('ffmpeg', 'run', options);
+    },
+    transcode: function (opts) {
+      return call('ffmpeg', 'transcode', Object.assign({}, opts || {}));
+    },
+    extractAudio: function (opts) {
+      return call('ffmpeg', 'extractAudio', Object.assign({}, opts || {}));
+    }
+  };
+
   const api = {
     hooks: {
       beforeCreate: function (fn) { hooks.beforeCreate = fn; },
@@ -1455,6 +1578,7 @@ fn prelude() -> &'static str {
     },
     fs: { storage: fsStorage, task: fsTask },
     http: httpApi,
+    ffmpeg: ffmpegApi,
     config: {
       get: function (key) { return call('config', 'get', { key: String(key) }); },
       getRaw: function (key) { return call('config', 'getRaw', { key: String(key) }); },
@@ -2023,6 +2147,69 @@ hooks.beforeCreate(async (ctx) => {
             outcome.patch.get("denied"),
             Some(&json!("plugin.http.network"))
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn ffmpeg_probe_and_transcode_reach_the_guest() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let home = tempfile::tempdir().unwrap();
+        let binary = home.path().join("ffmpeg");
+        std::fs::write(
+            &binary,
+            "#!/bin/sh\nfor arg in \"$@\"; do if [ \"$arg\" = \"-y\" ]; then has_output=1; fi; done\nif [ -z \"$has_output\" ]; then\n  echo \"Input #0, mov, from 'in.mp4':\" >&2\n  echo '  Duration: 00:00:02.00, start: 0.0' >&2\n  echo '  Stream #0:0: Video: h264, yuv420p' >&2\n  exit 1\nfi\nout=\"\"\nwhile [ $# -gt 0 ]; do if [ \"$1\" = \"-y\" ]; then shift; out=\"$1\"; fi; shift; done\necho 'time=00:00:01.00 speed=1.5x' >&2\n: > \"$out\"\n",
+        )
+        .unwrap();
+        let mut permissions = std::fs::metadata(&binary).unwrap().permissions();
+        permissions.set_mode(0o755);
+        std::fs::set_permissions(&binary, permissions).unwrap();
+
+        let input = home.path().join("in.mp4");
+        std::fs::write(&input, b"input").unwrap();
+        let output = home.path().join("out.mp4");
+        let bundle = format!(
+            r#"
+import {{ hooks, ffmpeg }} from 'motrix:plugin-api'
+hooks.beforeCreate(async (ctx) => {{
+  const info = await ffmpeg.probe('{input}')
+  const run = await ffmpeg.transcode({{ input: '{input}', output: '{output}' }})
+  ctx.update({{
+    durationMs: info.durationMs,
+    format: info.format,
+    stream: info.streams[0].codec,
+    progress: run.progress[0].speed,
+    outputPath: run.outputPath,
+    available: await ffmpeg.available()
+  }})
+}})
+"#,
+            input = input.display(),
+            output = output.display()
+        );
+        let host = PluginHost::start_with(PluginLaunch {
+            ffmpeg: crate::ffmpeg::FfmpegHost::new(crate::ffmpeg::FfmpegDetection {
+                available: true,
+                binary_path: Some(binary),
+            })
+            .into(),
+            ..PluginLaunch::bare(
+                "test.ffmpeg",
+                &bundle,
+                &["ffmpeg".to_string()],
+                PluginLimits::default(),
+            )
+        })
+        .expect("plugin boots");
+        let outcome = host
+            .invoke_hook(HookName::BeforeCreate, json!({}), Map::new())
+            .expect("hook runs");
+        assert_eq!(outcome.patch.get("durationMs"), Some(&json!(2000)));
+        assert_eq!(outcome.patch.get("format"), Some(&json!("mov")));
+        assert_eq!(outcome.patch.get("stream"), Some(&json!("h264")));
+        assert_eq!(outcome.patch.get("progress"), Some(&json!("1.5x")));
+        assert_eq!(outcome.patch.get("available"), Some(&json!(true)));
+        assert!(output.is_file());
     }
 
     #[test]

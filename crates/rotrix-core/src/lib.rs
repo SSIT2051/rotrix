@@ -19,6 +19,7 @@ pub mod aria2;
 pub mod bt_engine;
 pub mod dirs;
 pub mod events;
+pub mod ffmpeg;
 pub mod format;
 pub mod graphics_recovery;
 pub mod http;

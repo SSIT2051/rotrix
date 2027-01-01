@@ -45,6 +45,8 @@ pub struct PluginRuntime {
     notify: Arc<NotifyHost>,
     /// The app's proxy route, which plugin HTTP requests are pinned to.
     managed_proxy: Option<String>,
+    /// The detected ffmpeg, shared by every lane.
+    ffmpeg: Arc<crate::ffmpeg::FfmpegHost>,
 }
 
 impl PluginRuntime {
@@ -56,6 +58,7 @@ impl PluginRuntime {
             language: "en-US".to_string(),
             notify: Arc::new(NotifyHost::unavailable()),
             managed_proxy: None,
+            ffmpeg: Arc::new(crate::ffmpeg::FfmpegHost::detect_on_path()),
         }
     }
 
@@ -139,6 +142,7 @@ impl PluginRuntime {
             ),
             i18n: I18nHost::new(&self.language, current, fallback),
             notify: self.notify.clone(),
+            ffmpeg: self.ffmpeg.clone(),
             http: crate::http::HttpHost::new(
                 Some(crate::http::CookieJar::load(&plugin_dir, id)),
                 manifest.host_permissions.clone(),
