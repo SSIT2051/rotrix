@@ -413,9 +413,6 @@ fn signal_group(pid: u32, signal: i32) {
     }
 }
 
-#[cfg(not(unix))]
-fn signal_group(_pid: u32, _signal: i32) {}
-
 fn sanitized_env() -> Vec<(String, String)> {
     std::env::vars()
         .filter(|(key, _)| !STRIPPED_ENV_KEYS.contains(&key.as_str()))
