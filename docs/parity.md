@@ -65,7 +65,8 @@ channel still fails parity.
 | Electron renderer components | `src/renderer/**` | Replaced by Leptos pages, not a component-by-component port |
 | Speed test providers | `src/shared/schemas/speed-limit.ts` | Settings shape only; no measurement client |
 | Tray | `src/main/platform/{tray,tray-icon,tray-speedometer,desktop-background-policy}.ts`, `src/main/menu/contributions/tray.ts` | `rotrix_core::tray` ports the background policy (tray kept, window released), `formatSpeed` and `buildSpeedometerSvg`, and `rotrix-tray` renders Motrix's own artwork with `resvg`, keeps the nine-item menu in registry order and, behind `--features tray`, drives a real `tray-icon` item: engine-active artwork, macOS speedometer, settings-driven colour and run mode. Parity diffs 42 speed labels, 18 policy combinations and 5 speedometer SVGs against Motrix's TypeScript |
-| Windows/macOS execution | — | Windows binaries are cross-compiled with mingw and never executed; macOS is not built |
+| Windows/macOS execution | — | The Windows job builds with mingw, boots `rotrixd.exe` on `windows-latest` and drives `/healthz`, `query:listTasks`, `query:getSettings` and the dashboard; the macOS job builds the tray and the webview shell on `macos-latest` and drives the same RPC surface. Neither runs the GUI, so window behaviour is only exercised on Linux |
+| Download source admission | `src/shared/lib/download-source.ts`, `src/core/task/source-admission.ts` | Not ported. Motrix's analyzer imports `@motrix/torrent/magnet`, which no file in its tree provides and no `tsconfig` path maps, so the rules cannot be read through `tsx` and diffed; Rotrix trims the URI and relies on the engine's own scheme checks, and rejects anything it cannot classify with `invalidArguments` |
 
 Everything else in Motrix's channel catalogue answers with real work: the probe
 reports **211 channels, 0 notPorted, 0 unknown, 133 ok, 78 invalid** (a 400 for
