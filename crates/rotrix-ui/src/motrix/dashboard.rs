@@ -26,8 +26,14 @@ impl Kpi {
         }
     }
 
+    /// The formatted value the original passes to `KpiNumber`, which uses it
+    /// verbatim as the tooltip.
     fn title(&self) -> String {
-        format!("{} {}", self.number, self.unit)
+        if self.unit.is_empty() {
+            self.number.clone()
+        } else {
+            format!("{} {}", self.number, self.unit)
+        }
     }
 }
 
@@ -620,7 +626,7 @@ pub fn page(data: &ViewData) -> impl IntoView + use<> {
             data-slot="tooltip-trigger"
             data-variant="ghost"
             data-size="icon-xs"
-            aria-label=t(data, "panel.dashboard.configure", "Configure")
+            aria-label=t(data, "panel.dashboard.configure.action", "Configure")
             class=classes::PANEL_SHELL_ACTIONS_TOOLTIP_TRIGGER
         >
             {super::icon("adjust", icons::ICON_ADJUST, classes::TOOLTIP_TRIGGER_SVG__3)}

@@ -14,6 +14,8 @@ writes `crates/rotrix-ui/src/motrix/classes.rs` and `icons.rs`.
 from __future__ import annotations
 
 import re
+import shutil
+import subprocess
 import sys
 from html.parser import HTMLParser
 from pathlib import Path
@@ -145,6 +147,27 @@ def inner_svg(svg: Node) -> str:
     return "".join(out)
 
 
+# Glyphs the captures never show because the state was not on screen when they
+# were taken. Each is the other half of an icon the fixtures do contain, from
+# the same Lucide set (`lucide-react@1.95`, the version Motrix pins).
+EXTRA_ICONS = {
+    "ICON_CHEVRON_UP": "<path d=\"m18 15-6-6-6 6\"></path>",
+}
+
+
+def tidy() -> None:
+    """Format the generated files the way `cargo fmt` expects them."""
+    rustfmt = shutil.which("rustfmt")
+    if rustfmt is None:
+        return
+    for name in ("classes.rs", "icons.rs"):
+        subprocess.run(
+            [rustfmt, "--edition", "2024", str(OUT / name)],
+            check=True,
+            stdout=subprocess.DEVNULL,
+        )
+
+
 def write(classes, icons):
     OUT.mkdir(parents=True, exist_ok=True)
     lines = [
@@ -167,7 +190,10 @@ def write(classes, icons):
     ]
     for key, value in icons.items():
         lines.append(f"pub const {key}: &str = {rust_str(value)};")
+    for key, value in EXTRA_ICONS.items():
+        lines.append(f"pub const {key}: &str = {rust_str(value)};")
     (OUT / "icons.rs").write_text("\n".join(lines) + "\n")
+    tidy()
     return len(classes), len(icons)
 
 

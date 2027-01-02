@@ -116,9 +116,13 @@ speed:       132 cases, ok
 speedLimit:  132 cases, ok
 window:      768 cases, ok
 limits:    1,944 cases, ok
-catalog.commands: 134 entries, ok
-catalog.queries:    77 entries, ok
-catalog.events:     85 entries, ok
+progress:  3,920 cases, ok
+share:        48 cases, ok
+traySpeed:    42 cases, ok
+media:       131 cases, ok  (classify, site, YouTube)
+catalog.commands: 112 entries, ok  (22 plugin channels dropped on request)
+catalog.queries:    65 entries, ok  (12 plugin channels dropped on request)
+catalog.events:     71 entries, ok  (14 plugin channels dropped on request)
 catalog.locales:    27 entries, ok
 catalog.enUSKeys: 2,633 entries, ok
 parity: ok
@@ -131,7 +135,13 @@ replayed against `rotrixd`:
 rust-anything app replay . --build "env ROTRIX_HOME=/tmp/rotrix-replay ./target/debug/rotrixd --host 127.0.0.1 --port {port}"
 # 334/334 cases passed
 rust-anything app drift . --build "…"   # No drift.
+rust-anything gate . --build "env ROTRIX_HOME=/tmp/rotrix-gate ROTRIX_ACCENT_COLOR=#3584e4 ROTRIX_PORT={port} target/debug/rotrix-app"
+# Gate passed. fmt, clippy, tests, unsafe, ported, tests and 334/334 cases.
 ```
+
+`rust/` is a member of the root workspace, so the lockfile that pins the build
+is `Cargo.lock` at the root; `rust-anything gate` looks for one beside the
+`rust/` crate and reports "no Cargo.lock yet" for that reason alone.
 
 GitHub Actions runs the same checks (`.github/workflows/ci.yml`), and
 `.github/workflows/release.yml` builds the release archives on a tag. One

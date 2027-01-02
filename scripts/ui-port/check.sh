@@ -21,6 +21,7 @@ declare -A ROUTES=(
   [root]=/next
   [settings]=/next/settings
   [downloads]=/next/downloads
+  [notifications]=/next/notifications
 )
 # The dashboard's tiles print live counters and the current transfer speed, so
 # its pixels only match when both sides read the same state; it is checked for
@@ -33,11 +34,21 @@ declare -A PIXELS=(
   [root]=0
   [settings]=1
   [downloads]=0
+  [notifications]=0
+)
+
+# `disabled` on the notifications toolbar is exempt for one route and one
+# reason: the reference capture was taken with an unread count of four while its
+# rows were already read (the harness marks them read after landing), so its
+# "Mark all read" button is enabled where a faithful render of the same rows
+# disables it. Everything else about that button is still compared.
+declare -A IGNORE=(
+  [notifications]=disabled
 )
 
 names=("$@")
 if [ ${#names[@]} -eq 0 ]; then
-  names=(root settings downloads)
+  names=(root settings downloads notifications)
 fi
 
 status=0
@@ -53,7 +64,9 @@ for name in "${names[@]}"; do
   # -> next_settings.
   captured="$out/$( [ "$name" = root ] && echo root || echo "next_$name" )"
   echo "== $name"
-  python3 "$here/domdiff.py" "$here/fixtures/$name.html" "$captured.html" --skip sidebar ||
+  ignore=${IGNORE[$name]:-}
+  python3 "$here/domdiff.py" "$here/fixtures/$name.html" "$captured.html" --skip sidebar \
+    ${ignore:+--ignore "$ignore"} ||
     status=1
   if [ "${PIXELS[$name]:-1}" = 1 ]; then
     python3 "$here/compare.py" "$here/reference/$name.png" "$captured.png" || status=1

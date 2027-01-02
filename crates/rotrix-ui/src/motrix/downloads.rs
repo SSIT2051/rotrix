@@ -5,7 +5,7 @@
 //! one row per task, and a footer with the transfer rates. Constants come from
 //! `scripts/ui-port/blueprint.py downloads`, which names every node's class.
 
-use super::{classes, icon, icons, page_frame, t};
+use super::{classes, icon, icons, page_frame, t, time};
 use crate::ViewData;
 use leptos::prelude::*;
 use rotrix_core::format::{format_byte_parts, ByteValue, UnitSystem};
@@ -15,6 +15,15 @@ use rotrix_core::model::{Task, TaskStatus};
 const GRID_STYLE: &str = "grid-template-columns: 36px minmax(200px, 1fr) 84px 104px 100px 128px 128px 112px 112px 196px 196px; min-width: 1404px;";
 
 const CHECKBOX_STYLE: &str = "transform: translateX(-100%); position: absolute; pointer-events: none; opacity: 0; margin: 0px; width: 16px; height: 16px;";
+
+/// The direction a column starts at when it becomes the sorted one
+/// (`DEFAULT_DIRECTION` in the original's `sort.ts`).
+fn default_direction(id: &str) -> &'static str {
+    match id {
+        "name" | "status" | "eta" => "asc",
+        _ => "desc",
+    }
+}
 
 /// One column: id and the width bounds the resizer advertises.
 struct Column {
@@ -87,8 +96,10 @@ const COLUMNS: [Column; 10] = [
     },
 ];
 
-/// The column the list is sorted by until the user picks another one.
+/// The column the list is sorted by until the user picks another one, and the
+/// direction it starts in (`DEFAULT_TASK_SORT` in the original).
 const SORTED_COLUMN: &str = "createdAt";
+const SORTED_DIRECTION: &str = "desc";
 
 fn unit_system(data: &ViewData) -> UnitSystem {
     crate::unit_system(&data.settings.app.byte_unit_system, &data.platform)
@@ -115,71 +126,17 @@ fn duration(seconds: u64) -> String {
     }
 }
 
-/// Civil date and time from Unix milliseconds.
-fn date_time(millis: i64) -> (i64, u32, u32, u32, u32, u32) {
-    let seconds = millis.div_euclid(1000);
-    let (days, remainder) = (seconds.div_euclid(86_400), seconds.rem_euclid(86_400));
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = (doy - (153 * mp + 2) / 5 + 1) as u32;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
-    let year = yoe + era * 400 + i64::from(month <= 2);
-    (
-        year,
-        month,
-        day,
-        (remainder / 3600) as u32,
-        ((remainder % 3600) / 60) as u32,
-        (remainder % 60) as u32,
-    )
-}
-
-/// The ISO value the original puts in `datetime`.
-fn iso_stamp(millis: i64) -> String {
-    let (year, month, day, hour, minute, second) = date_time(millis);
-    format!(
-        "{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}.{:03}Z",
-        millis.rem_euclid(1000)
-    )
-}
-
-/// Wall clock in Unix milliseconds, the reference for "today" labels.
-fn now_millis() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|elapsed| elapsed.as_millis() as i64)
-        .unwrap_or_default()
-}
-
-const MONTHS: [&str; 12] = [
-    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-];
-
-/// `8:40:16 PM`, the 12-hour clock `Intl.DateTimeFormat` prints for `en-US`.
-fn clock(hour: u32, minute: u32, second: u32) -> String {
-    let suffix = if hour < 12 { "AM" } else { "PM" };
-    let hour = match hour % 12 {
-        0 => 12,
-        other => other,
-    };
-    format!("{hour}:{minute:02}:{second:02} {suffix}")
-}
-
 /// The label a task timestamp shows: `today, 8:40:16 PM` for the current and
 /// the previous day, a compact date otherwise (`format-task-timestamp.ts`).
 fn stamp_label(millis: i64, now: i64, data: &ViewData) -> String {
-    let (year, month, day, hour, minute, second) = date_time(millis);
-    let (now_year, now_month, now_day, _, _, _) = date_time(now);
+    let (year, month, day, hour, minute, second) = time::date_time(millis);
+    let (now_year, now_month, now_day, _, _, _) = time::date_time(now);
     let days = (year, month, day) == (now_year, now_month, now_day);
     let yesterday = {
-        let (y, m, d, _, _, _) = date_time(now - 86_400_000);
+        let (y, m, d, _, _, _) = time::date_time(now - 86_400_000);
         (year, month, day) == (y, m, d)
     };
-    let time = clock(hour, minute, second);
+    let clock_text = time::clock(hour, minute, second);
     let date_word = if days {
         Some("today")
     } else if yesterday {
@@ -194,11 +151,11 @@ fn stamp_label(millis: i64, now: i64, data: &ViewData) -> String {
             "{{date}}, {{time}}",
         )
         .replace("{{date}}", word)
-        .replace("{{time}}", &time),
+        .replace("{{time}}", &clock_text),
         None if year == now_year => {
-            format!("{}, {time}", MONTHS[(month - 1) as usize])
+            format!("{}, {clock_text}", time::month_name(month))
         }
-        None => format!("{} {}, {year}, {time}", MONTHS[(month - 1) as usize], day),
+        None => format!("{} {}, {year}, {clock_text}", time::month_name(month), day),
     }
 }
 
@@ -421,33 +378,61 @@ fn column_header(data: &ViewData) -> impl IntoView + use<> {
             let label = column_label(data, column);
             let active = column.id == SORTED_COLUMN;
             let speed_column = column.id == "down" || column.id == "up";
-            let accessible = if active {
-                format!("{label}: descending")
-            } else {
-                label.clone()
-            };
-            // The active column offers the opposite direction, the rest the
-            // default one.
-            let sort_target = if speed_column {
+            // Screen readers hear the long name of a speed column, the header
+            // itself keeps the short one.
+            let spoken = if speed_column {
                 t(data, &format!("panel.downloads.sort.{}", column.id), &label)
             } else {
                 label.clone()
             };
-            let title = format!(
-                "Sort {sort_target} {}",
-                if active { "ascending" } else { "descending" }
-            );
-            let resize = format!(
-                "{} {label}",
-                t(data, "panel.downloads.view.resizeColumn", "Resize"),
-            );
+            let accessible = if active {
+                t(
+                    data,
+                    &format!("panel.downloads.sort.{}", SORTED_DIRECTION),
+                    "{{column}}: descending",
+                )
+                .replace("{{column}}", &spoken)
+            } else {
+                spoken.clone()
+            };
+            // Clicking the sorted column flips it; any other column starts at
+            // its own default direction.
+            let next = if active {
+                if SORTED_DIRECTION == "desc" {
+                    "asc"
+                } else {
+                    "desc"
+                }
+            } else {
+                default_direction(column.id)
+            };
+            let title = t(
+                data,
+                if next == "asc" {
+                    "panel.downloads.sort.sortAscending"
+                } else {
+                    "panel.downloads.sort.sortDescending"
+                },
+                "Sort {{column}} ascending",
+            )
+            .replace("{{column}}", &spoken);
+            let resize = t(
+                data,
+                "panel.downloads.view.resizeColumn",
+                "Resize {{column}} column",
+            )
+            .replace("{{column}}", &spoken);
             let col_index = (index + 2).to_string();
             view! {
                 <div
                     tabindex="-1"
                     role="columnheader"
                     aria-colindex=col_index
-                    aria-sort=active.then_some("descending")
+                    aria-sort=active.then_some(if SORTED_DIRECTION == "asc" {
+                        "ascending"
+                    } else {
+                        "descending"
+                    })
                     class=classes::CONTEXT_MENU_TRIGGER_DIV__2
                 >
                     <button
@@ -464,11 +449,21 @@ fn column_header(data: &ViewData) -> impl IntoView + use<> {
                     >
                         <span class=classes::CONTEXT_MENU_TRIGGER_SPAN>{label}</span>
                         {active.then(|| {
-                            icon(
-                                "chevron-down",
-                                icons::ICON_CHEVRON_DOWN,
-                                classes::CONTEXT_MENU_TRIGGER_SVG,
-                            )
+                            if SORTED_DIRECTION == "asc" {
+                                icon(
+                                    "chevron-up",
+                                    icons::ICON_CHEVRON_UP,
+                                    classes::CONTEXT_MENU_TRIGGER_SVG,
+                                )
+                                .into_any()
+                            } else {
+                                icon(
+                                    "chevron-down",
+                                    icons::ICON_CHEVRON_DOWN,
+                                    classes::CONTEXT_MENU_TRIGGER_SVG,
+                                )
+                                .into_any()
+                            }
                         })}
                     </button>
                     <div
@@ -547,7 +542,7 @@ fn row(data: &ViewData, task: &Task, index: usize) -> impl IntoView + use<> {
         "h-full transition-all motion-reduce:transition-none {}",
         progress_tone(task.status)
     );
-    let now = now_millis();
+    let now = time::now_millis();
     let created = stamp_label(task.created_at, now, data);
     let finished = task.finished_at.map(|value| stamp_label(value, now, data));
     let finished_label = finished.clone().unwrap_or_else(|| {
@@ -557,7 +552,15 @@ fn row(data: &ViewData, task: &Task, index: usize) -> impl IntoView + use<> {
             "Not completed yet",
         )
     });
-    let failed = task.error_message.is_some();
+    // A row only counts as failed when the engine marked it so; a stray
+    // message on a live task is not a failure yet.
+    let failed = task.status == TaskStatus::Error;
+    let reason = failed.then(|| t(data, "task.error.reason.generic", "Download failed"));
+    let name_title = match (reason.clone(), task.error_message.clone()) {
+        (Some(reason), Some(detail)) => format!("{name}\n{reason}\n{detail}"),
+        (Some(reason), None) => format!("{name}\n{reason}"),
+        (None, _) => name.clone(),
+    };
     view! {
         <div data-index=index.to_string()>
             <div
@@ -568,9 +571,7 @@ fn row(data: &ViewData, task: &Task, index: usize) -> impl IntoView + use<> {
                 aria-label=name.clone()
                 aria-rowindex=(index + 2).to_string()
                 aria-selected="false"
-                aria-description=failed.then(|| {
-                    t(data, "panel.downloads.stale.failed", "Download failed")
-                })
+                aria-description=reason.clone()
                 tabindex="-1"
                 title=task.error_message.clone()
                 class=classes::SCROLL_AREA_CONTENT_DIV
@@ -590,7 +591,7 @@ fn row(data: &ViewData, task: &Task, index: usize) -> impl IntoView + use<> {
                     aria-colindex="2"
                     class=classes::SCROLL_AREA_CONTENT_DIV__3
                 >
-                    <span dir="ltr" title=name.clone() class=classes::SCROLL_AREA_CONTENT_SPAN>
+                    <span dir="ltr" title=name_title class=classes::SCROLL_AREA_CONTENT_SPAN>
                         <span class=classes::SCROLL_AREA_CONTENT_SPAN__2>{stem}</span>
                         {(!extension.is_empty()).then(|| {
                             view! {
@@ -670,11 +671,11 @@ fn row(data: &ViewData, task: &Task, index: usize) -> impl IntoView + use<> {
                 </div>
                 <div tabindex="-1" role="gridcell" aria-colindex="10" class=cell_class(false)>
                     <time
-                        datetime=iso_stamp(task.created_at)
+                        datetime=time::iso_stamp(task.created_at)
                         data-base-ui-tooltip-trigger=""
                         data-slot="tooltip-trigger"
                         tabindex="-1"
-                        aria-label=created.clone()
+                        aria-label=time::detailed_stamp(task.created_at)
                         class=classes::SCROLL_AREA_CONTENT_TOOLTIP_TRIGGER
                     >
                         {created.clone()}
@@ -684,11 +685,11 @@ fn row(data: &ViewData, task: &Task, index: usize) -> impl IntoView + use<> {
                     {match (finished.clone(), task.finished_at) {
                         (Some(label), Some(stamp)) => view! {
                             <time
-                                datetime=iso_stamp(stamp)
+                                datetime=time::iso_stamp(stamp)
                                 data-base-ui-tooltip-trigger=""
                                 data-slot="tooltip-trigger"
                                 tabindex="-1"
-                                aria-label=finished_label
+                                aria-label=time::detailed_stamp(stamp)
                                 class=classes::SCROLL_AREA_CONTENT_TOOLTIP_TRIGGER
                             >
                                 {label}

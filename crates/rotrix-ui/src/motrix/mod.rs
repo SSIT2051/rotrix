@@ -10,7 +10,9 @@ pub mod classes;
 pub mod dashboard;
 pub mod downloads;
 pub mod icons;
+pub mod notifications;
 pub mod settings;
+pub(crate) mod time;
 
 use crate::{is_rtl, Page, ViewData};
 use leptos::prelude::*;
@@ -470,6 +472,7 @@ pub fn render(data: &ViewData) -> String {
     };
     let body = match data.page {
         Page::Downloads => downloads::page(data).into_any(),
+        Page::Notifications => notifications::page(data).into_any(),
         Page::Settings => settings::page(data).into_any(),
         _ => dashboard::page(data).into_any(),
     };

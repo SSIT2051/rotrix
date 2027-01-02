@@ -1,18 +1,22 @@
 #!/usr/bin/env python3
 """Compare the ported renderer's DOM with the original's, node by node.
 
-    python3 scripts/ui-port/domdiff.py reference.html candidate.html [--skip SLOT]
+    python3 scripts/ui-port/domdiff.py reference.html candidate.html
+        [--skip SLOT] [--ignore ATTR[,ATTR]]
 
 Prints the first differences in document order: tag, `data-slot` and class
 attribute. `--skip` drops the subtrees rooted at a `data-slot`, which is how the
-shared sidebar is left out when one route's panel is compared. Text and volatile attributes (`id`, `aria-*` ids, inline `srcset`)
-are ignored, so what is compared is exactly the structure and styling that
-decide the layout.
+shared sidebar is left out when one route's panel is compared. Generated ids
+and inline styles are ignored, and a label built from a timestamp is compared
+by shape rather than by value, so what is compared is the structure, the
+styling and the behaviour attributes that decide both, apart from values that
+are formatted from live state (clocks, sizes, speeds).
 """
 
 from __future__ import annotations
 
 import sys
+import re
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -22,7 +26,13 @@ VOID = {
     "polyline", "polygon", "ellipse", "stop", "use",
 }
 
-SKIP_ATTRS = {"id", "style", "srcset", "src", "aria-label", "title", "aria-labelledby"}
+# `aria-labelledby` and `aria-describedby` point at ids the library generates,
+# so they cannot be compared; the rest of the accessibility surface can.
+SKIP_ATTRS = {"id", "style", "srcset", "src", "aria-labelledby", "aria-describedby"}
+
+# Attributes a caller drops for one route, for a difference it has understood
+# and recorded; `--ignore` fills this in.
+IGNORED_ATTRS: set[str] = set()
 
 
 class Node:
@@ -111,13 +121,60 @@ VOLATILE_DATA = {
 }
 
 
+# Attributes that decide behaviour rather than layout. `title` on a `<time>`
+# is the wall clock that timestamp prints, which moves with the capture.
+STATE_ATTRS = {
+    "role",
+    "disabled",
+    "href",
+    "aria-label",
+    "aria-description",
+    "aria-expanded",
+    "aria-busy",
+}
+
+# Labels built from a timestamp move between the capture and the replay (the
+# seeded rows are relative to the wall clock), so they are compared by shape
+# only: the attribute has to be there, its value may differ.
+CLOCK_VALUE = re.compile(
+    r"\b\d{1,2}:\d{2}(:\d{2})?\s?[AP]M\b"
+    r"|\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}"
+    r"|\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}, \d{4}\b"
+    r"|^(today|yesterday|tomorrow)(, .*)?$"
+    r"|^\d+ (sec|min|hr)\.? ago$|^\d+ days? ago$"
+)
+
+
+# Sizes and speeds are formatted from live counters, so the dashboard's KPI
+# tooltips and totals differ between a capture and a replay that started from
+# different state. They are compared by shape only.
+DATA_VALUE = re.compile(
+    r"-?\d+(?:[.,]\d+)?\s?(?:[KMGTP]i?B|B)(?:/s)?"
+)
+
+
+def clock_valued(value: str) -> bool:
+    return CLOCK_VALUE.search(value) is not None
+
+
+def normalize(value: str) -> str:
+    if clock_valued(value):
+        return ""
+    return DATA_VALUE.sub("#", value)
+
+
 def signature(node: Node) -> tuple[str, str, str, str]:
     # Tailwind variants key off `data-*` and `role`, so they decide styling
     # exactly like the class list does.
     variants = " ".join(
-        f"{key}={value}"
+        f"{key}={normalize(value)}"
         for key, value in sorted(node.attrs.items())
-        if (key.startswith("data-") and key not in VOLATILE_DATA) or key == "role"
+        if key not in IGNORED_ATTRS
+        and (
+            (key.startswith("data-") and key not in VOLATILE_DATA)
+            or key in STATE_ATTRS
+            or (key == "title" and node.tag != "time")
+        )
     )
     return (
         node.tag,
@@ -139,12 +196,18 @@ def path_of(node: Node) -> str:
 def main() -> int:
     paths = []
     skip_next = False
+    ignore_next = False
     for value in sys.argv[1:]:
         if skip_next:
             SKIP_SLOTS.add(value)
             skip_next = False
+        elif ignore_next:
+            IGNORED_ATTRS.update(part for part in value.split(",") if part)
+            ignore_next = False
         elif value == "--skip":
             skip_next = True
+        elif value == "--ignore":
+            ignore_next = True
         elif not value.startswith("--"):
             paths.append(value)
     if len(paths) != 2:

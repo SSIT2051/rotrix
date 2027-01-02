@@ -28,13 +28,39 @@ with `rotrix-parity` over generated cases:
 ## Verified over HTTP
 
 `rust/app-cases/http/` holds a recording made with `rust-anything app record`
-(12 authored requests plus 121 generated traps) and replayed against `rotrixd`
-with `rust-anything app replay`: 133/133 pass; `app drift` reports no drift.
+and replayed against `rotrixd` with `rust-anything app replay`: 334/334 pass;
+`app drift` reports no drift. `rust-anything gate` then repeats the replay
+against `target/debug/rotrix-app` and adds fmt, clippy, `cargo test`, the
+`unsafe` scan, the `unimplemented!`/`todo!` scan and the test baseline.
 
 Covered: `/healthz`, `/api/version`, the six pages, `/assets/app.css`,
 `/assets/app.js`, `query:getStats`, `query:getGeneralSettings`,
 `query:getSpeedLimitSettings`, `query:listTasks`, an unknown channel and a
 missing page.
+
+## Verified against the original renderer
+
+`scripts/ui-port/check.sh` renders a route from `rotrixd` in Chromium and diffs
+the markup with the capture taken from Motrix's own renderer
+(`scripts/ui-port/fixtures/`), node by node: tag, `data-slot`, the full class
+list, and the `data-*`/`state`/`title` attributes that drive Tailwind variants
+and the accessibility tree.
+
+```
+root           158 nodes, 0 differences
+settings        73 nodes, 0 differences, pixels 0.0000 mean, 0 pixels > 8
+downloads      254 nodes, 0 differences
+notifications   82 nodes, 0 differences
+```
+
+Two differences are out of scope and named in the script rather than hidden by
+a loose comparison: the dashboard, downloads and notifications captures were
+taken against a live engine, so their counters, speeds and clock-derived labels
+move between runs (compared by shape, and their pixels skipped); and the
+notifications capture was taken while four notifications were unread but
+already marked read, so its "Mark all read" button is enabled where a faithful
+render of those rows disables it. The remaining markup, including that button's
+`aria-disabled`, label and class, is compared.
 
 ## Verified by tests
 
@@ -75,8 +101,8 @@ channel still fails parity.
 - RPC response bodies beyond the 11 recorded cases. Shapes follow
   `src/shared/schemas/*`, but Motrix's Fastify handlers were never run side by
   side to compare field by field.
-- The UI. Palette, spacing and page list come from Motrix's CSS, but no pixel
-  comparison was made against the Electron renderer.
+- Routes beyond the four above: the task-add dialog, the palette overlay and
+  the trackers and plugins pages have no capture yet.
 
 ## Still not a line-by-line copy
 
@@ -130,6 +156,8 @@ Every channel below does real work rather than answering `501`:
   `segmentFraction`, 10 `mediaProgressPercent`, 48 `shareRatio`, 42 tray speed
   labels, 18 tray policies, 5 speedometer SVGs, and 131 URLs ×3 media-URL
   answers (`classifyMediaUrl`, `isMediaSiteUrl`, `isYouTubeUrl`).
+- `scripts/ui-port/check.sh`: 4 rendered routes, 0 markup differences, and the
+  settings screenshot matching to a 0.0000 mean difference.
 - `rust-anything app replay`: 334/334 HTTP cases, including the new channel
   cases; recording has no drift. Replay runs with `ROTRIX_ACCENT_COLOR` set,
   because `query:getSystemAccentColor` answers with the machine's setting

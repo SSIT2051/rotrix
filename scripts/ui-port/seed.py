@@ -19,8 +19,11 @@ from pathlib import Path
 
 # Newest first: the list sorts by creation time, descending, as the capture
 # shows (dead.iso on top).
+# The engine prefixes its messages with the URI it was fetching, and the capture
+# keeps that prefix in the row tooltip.
+DEAD_URI = "http://127.0.0.1:29399/dead.iso"
 TASKS = [
-    ("dead.iso", "error", 0.0, False, "error sending request for url (http://127.0.0.1:29399/dead.iso)", 3),
+    ("dead.iso", "error", 0.0, False, f"{DEAD_URI}: error sending request for url ({DEAD_URI})", 3),
     ("medium.iso", "completed", 1.0, True, None, 4),
     ("big.iso", "completed", 1.0, True, None, 5),
     ("small.iso", "completed", 1.0, True, None, 12),
@@ -63,6 +66,30 @@ def task(index: int, name, status, progress, finished, error, age: int, now: int
     }
 
 
+# Four notices, as the notification capture shows them: one a minute old, three
+# two minutes old, all read and pointing at a task that still exists.
+NOTIFICATIONS = [
+    ("0000000n-0000-4000-8000-00000000000n", 65),
+    ("0000000o-0000-4000-8000-00000000000o", 125),
+    ("0000000p-0000-4000-8000-00000000000p", 125),
+    ("0000000q-0000-4000-8000-00000000000q", 125),
+]
+
+
+def notification(index: int, item, now: int) -> dict:
+    ident, age = item
+    return {
+        "id": ident,
+        "kind": "info",
+        "level": "info",
+        "title": "",
+        "body": "",
+        "taskId": f"0000000{index}-0000-4000-8000-00000000000{index}",
+        "createdAt": now - age * 1000,
+        "read": True,
+    }
+
+
 def main() -> int:
     home = Path(sys.argv[1] if len(sys.argv) > 1 else "/tmp/ui/rh")
     home.mkdir(parents=True, exist_ok=True)
@@ -73,6 +100,12 @@ def main() -> int:
     ]
     (home / "tasks.json").write_text(json.dumps({"version": 1, "tasks": tasks}, indent=2))
     print(f"seeded {len(tasks)} tasks into {home / 'tasks.json'}")
+    notices = [
+        notification(index, item, now)
+        for index, item in enumerate(NOTIFICATIONS, start=1)
+    ]
+    (home / "notifications.json").write_text(json.dumps(notices, indent=2))
+    print(f"seeded {len(notices)} notifications into {home / 'notifications.json'}")
     return 0
 
 
