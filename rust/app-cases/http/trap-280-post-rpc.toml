@@ -1,0 +1,14 @@
+[request]
+method = "POST"
+path = "/rpc/query/query:getDisclaimerState"
+body = '{"extra":{"keep":"v1"},"value":false}'
+
+[request.headers]
+content-type = "application/json"
+
+[response]
+status = 200
+optional_headers = []
+
+[response.headers]
+content-type = "application/json"

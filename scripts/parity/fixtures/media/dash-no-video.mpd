@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<MPD type="static" xmlns="urn:mpeg:dash:schema:mpd:2011">
+ <Period>
+  <AdaptationSet mimeType="audio/mp4">
+   <Representation id="a1" bandwidth="128000" baseURL="a.mp4"/>
+  </AdaptationSet>
+ </Period>
+</MPD>

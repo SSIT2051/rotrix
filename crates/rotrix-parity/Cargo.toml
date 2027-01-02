@@ -1,0 +1,11 @@
+[package]
+name = "rotrix-parity"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+rotrix-core = { path = "../rotrix-core" }
+serde.workspace = true
+serde_json.workspace = true

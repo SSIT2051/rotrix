@@ -1,0 +1,14 @@
+[request]
+method = "POST"
+path = "/rpc/command/command:resizeWindow"
+body = '{"args": [{"width": 1024, "height": 720}]}'
+
+[request.headers]
+content-type = "application/json"
+
+[response]
+status = 200
+optional_headers = []
+
+[response.headers]
+content-type = "application/json"

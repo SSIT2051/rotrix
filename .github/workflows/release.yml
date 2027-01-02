@@ -1,0 +1,168 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            platform: linux-x86_64
+          - target: x86_64-pc-windows-gnu
+            platform: windows-x86_64
+    steps:
+      # A plain shallow clone: `actions/checkout` asks for protocol v2, which
+      # this SHA-256 server answers with "mismatched algorithms".
+      - name: Check out
+        run: git clone --depth=1 --branch "${{ github.ref_name }}" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" .
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+      - name: Build dependencies
+        run: |
+          sudo apt-get update
+          if [ "${{ matrix.target }}" = "x86_64-pc-windows-gnu" ]; then
+            sudo apt-get install -y gcc-mingw-w64-x86-64
+          else
+            sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev
+          fi
+      # Both desktop flavours share the binary name, so the webview build is
+      # copied aside before the plain one is rebuilt.
+      - name: Build webview shell
+        run: |
+          cargo build --release --target ${{ matrix.target }} -p rotrix-desktop --features webview
+          mkdir -p target/flavours
+          cp "target/${{ matrix.target }}/release/rotrix-desktop"* target/flavours/
+      - name: Build
+        run: cargo build --release --target ${{ matrix.target }} -p rotrix-server -p rotrix-cli -p rotrix-desktop
+      - name: Package
+        run: |
+          set -eu
+          version="${GITHUB_REF_NAME#v}"
+          [ -n "$version" ] || version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          staging="rotrix-$version-${{ matrix.platform }}"
+          bin="target/${{ matrix.target }}/release"
+          mkdir -p "$staging"
+          cp README.md LICENSE THIRD_PARTY_NOTICES.md "$staging/"
+          if [ "${{ matrix.platform }}" = "windows-x86_64" ]; then
+            cp "$bin/rotrixd.exe" "$bin/rotrix.exe" "$bin/rotrix-desktop.exe" "$staging/"
+            cp target/flavours/rotrix-desktop.exe "$staging/rotrix-desktop-webview.exe"
+            loader="$(find target/${{ matrix.target }}/release/build -path '*x64/WebView2Loader.dll' | head -1)"
+            cp "$loader" "$staging/"
+            archive="$staging.zip"
+            zip -qr "$archive" "$staging"
+          else
+            cp "$bin/rotrixd" "$bin/rotrix" "$bin/rotrix-desktop" "$staging/"
+            cp target/flavours/rotrix-desktop "$staging/rotrix-desktop-webview"
+            archive="$staging.tar.gz"
+            tar -czf "$archive" "$staging"
+          fi
+          sha256sum "$archive" > "$archive.sha256"
+          echo "asset=$archive" >> "$GITHUB_ENV"
+      # AppImage, .deb and .rpm from the same binaries, so Linux users do not
+      # have to unpack a tarball by hand.
+      - name: Package Linux installers
+        if: matrix.platform == 'linux-x86_64'
+        run: |
+          set -eu
+          sudo apt-get install -y rpm file
+          BIN_DIR="target/${{ matrix.target }}/release" \
+          WEBVIEW_BIN=target/flavours/rotrix-desktop \
+          OUT_DIR=dist \
+            bash scripts/package/linux.sh
+      - name: Smoke the installers
+        if: matrix.platform == 'linux-x86_64'
+        run: |
+          set -eu
+          deb=$(ls dist/*.deb); rpm=$(ls dist/*.rpm); image=$(ls dist/*.AppImage)
+          dpkg-deb -I "$deb" | grep -q 'Package: rotrix'
+          rpm -qpl --nosignature "$rpm" | grep -q '/usr/bin/rotrixd'
+          export ROTRIX_HOME="$RUNNER_TEMP/rotrix-home"
+          APPIMAGE_EXTRACT_AND_RUN=1 "$image" --headless --port 29179 > appimage.log 2>&1 &
+          for _ in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:29179/healthz > /dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:29179/healthz
+          curl -fsS http://127.0.0.1:29179/ | grep -q Dashboard
+          kill %1 || true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            ${{ env.asset }}
+            ${{ env.asset }}.sha256
+          body_path: docs/release-notes.md
+      - uses: softprops/action-gh-release@v2
+        if: matrix.platform == 'linux-x86_64'
+        with:
+          files: |
+            dist/*.AppImage
+            dist/*.deb
+            dist/*.rpm
+            dist/SHA256SUMS
+          body_path: docs/release-notes.md
+
+  build-macos:
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            platform: macos-arm64
+          - target: x86_64-apple-darwin
+            platform: macos-x86_64
+    steps:
+      - name: Check out
+        run: git clone --depth=1 --branch "${{ github.ref_name }}" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" .
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+      - name: Build the native window shell
+        run: cargo build --release --target ${{ matrix.target }} -p rotrix-desktop --features webview
+      - name: Build
+        run: cargo build --release --target ${{ matrix.target }} -p rotrix-server -p rotrix-cli -p rotrix-desktop
+      - name: Package
+        run: |
+          set -eu
+          version="${GITHUB_REF_NAME#v}"
+          staging="rotrix-$version-${{ matrix.platform }}"
+          bin="target/${{ matrix.target }}/release"
+          mkdir -p "$staging"
+          cp README.md LICENSE THIRD_PARTY_NOTICES.md "$staging/"
+          cp "$bin/rotrixd" "$bin/rotrix" "$bin/rotrix-desktop" "$staging/"
+          cp "$bin/rotrix-desktop" "$staging/rotrix-desktop-webview"
+          codesign --force --sign - "$staging/rotrixd" "$staging/rotrix" "$staging/rotrix-desktop" "$staging/rotrix-desktop-webview" || true
+          archive="$staging.tar.gz"
+          tar -czf "$archive" "$staging"
+          shasum -a 256 "$archive" > "$archive.sha256"
+          echo "asset=$archive" >> "$GITHUB_ENV"
+      - name: Smoke the packaged binaries
+        run: |
+          set -eu
+          export ROTRIX_HOME="$RUNNER_TEMP/rotrix-home"
+          ./target/${{ matrix.target }}/release/rotrixd --host 127.0.0.1 --port 29178 > server.log 2>&1 &
+          for _ in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:29178/healthz > /dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:29178/healthz
+          curl -fsS http://127.0.0.1:29178/ | grep -q Dashboard
+          kill %1 || true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            ${{ env.asset }}
+            ${{ env.asset }}.sha256
+          body_path: docs/release-notes.md

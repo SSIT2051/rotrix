@@ -1,0 +1,20 @@
+[package]
+name = "rotrix-app"
+description = "The Rotrix entry point rust-anything builds and replays the recorded app cases against"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[[bin]]
+name = "rotrix-app"
+path = "src/main.rs"
+
+[dependencies]
+rotrix-core = { path = "../crates/rotrix-core" }
+rotrix-server = { path = "../crates/rotrix-server" }
+tokio.workspace = true
+tracing.workspace = true
+axum.workspace = true
+tracing-subscriber.workspace = true

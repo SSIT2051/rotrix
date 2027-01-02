@@ -1,0 +1,1 @@
+{"backend":"native","backends":["native","aria2"],"maxConcurrentDownloads":10,"maxConnectionPerServer":8,"minSplitSize":5242880,"split":16}

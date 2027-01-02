@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<MPD type="static" mediaPresentationDuration="PT9S"
+     xmlns="urn:mpeg:dash:schema:mpd:2011">
+ <Period>
+  <AdaptationSet mimeType="video/mp4">
+   <SegmentTemplate timescale="1000" duration="3000" startNumber="5"
+     initialization="init-$RepresentationID$.mp4"
+     media="seg-$RepresentationID$-$Number$-$Bandwidth$.m4s"/>
+   <Representation id="r1" bandwidth="2000000"/>
+  </AdaptationSet>
+ </Period>
+</MPD>

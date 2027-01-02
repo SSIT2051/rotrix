@@ -1,0 +1,14 @@
+[request]
+method = "POST"
+path = "/rpc/query/query:getEngineTaskOptions"
+body = '{"n":9007199254740993,"f":1e21,"t":0.1,"neg":-7}'
+
+[request.headers]
+content-type = "application/json"
+
+[response]
+status = 200
+optional_headers = []
+
+[response.headers]
+content-type = "application/json"

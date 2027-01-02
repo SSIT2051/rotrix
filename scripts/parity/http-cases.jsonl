@@ -1,0 +1,34 @@
+{"name": "health", "method": "GET", "path": "/healthz"}
+{"name": "version", "method": "GET", "path": "/api/version"}
+{"name": "downloads-page", "method": "GET", "path": "/downloads"}
+{"name": "settings-page", "method": "GET", "path": "/settings"}
+{"name": "app-css", "method": "GET", "path": "/assets/app.css"}
+{"name": "app-js", "method": "GET", "path": "/assets/app.js"}
+{"name": "stats", "method": "POST", "path": "/rpc/query/query:getStats", "headers": {"content-type": "application/json"}, "body": "{}"}
+{"name": "general-settings", "method": "POST", "path": "/rpc/query/query:getGeneralSettings", "headers": {"content-type": "application/json"}, "body": "{}"}
+{"name": "speed-limit", "method": "POST", "path": "/rpc/query/query:getSpeedLimitSettings", "headers": {"content-type": "application/json"}, "body": "{}"}
+{"name": "list-tasks", "method": "POST", "path": "/rpc/query/query:listTasks", "headers": {"content-type": "application/json"}, "body": "{\"args\":[{}]}"}
+{"name": "unknown-channel", "method": "POST", "path": "/rpc/query/query:notARealQuery", "headers": {"content-type": "application/json"}, "body": "{}"}
+{"name": "missing-page", "method": "GET", "path": "/no-such-page"}
+{"name": "directory-preferences", "method": "POST", "path": "/rpc/query/query:getDirectoryPreferences", "headers": {"content-type": "application/json"}, "body": "{\"args\": [{}]}"}
+{"name": "allowed-save-dirs", "method": "POST", "path": "/rpc/query/query:listAllowedSaveDirs", "headers": {"content-type": "application/json"}, "body": "{\"args\": [{}]}"}
+{"name": "validate-directory-ok", "method": "POST", "path": "/rpc/query/query:validateServerDirectory", "headers": {"content-type": "application/json"}, "body": "{\"args\": [{\"path\": \"/tmp/rotrix-appcases/dirs/alpha\"}]}"}
+{"name": "validate-directory-missing", "method": "POST", "path": "/rpc/query/query:validateServerDirectory", "headers": {"content-type": "application/json"}, "body": "{\"args\": [{\"path\": \"/tmp/rotrix-appcases/dirs/nope\"}]}"}
+{"name": "validate-file-ok", "method": "POST", "path": "/rpc/query/query:validateServerFile", "headers": {"content-type": "application/json"}, "body": "{\"args\": [{\"path\": \"/etc/hostname\"}]}"}
+{"name": "list-directories", "method": "POST", "path": "/rpc/query/query:listServerDirectories", "headers": {"content-type": "application/json"}, "body": "{\"args\": [{\"path\": \"/tmp/rotrix-appcases/dirs\"}]}"}
+{"name": "directory-locations", "method": "POST", "path": "/rpc/query/query:listServerDirectoryLocations", "headers": {"content-type": "application/json"}, "body": "{\"args\": [{}]}"}
+{"name": "engine-task-options", "method": "POST", "path": "/rpc/query/query:getEngineTaskOptions", "headers": {"content-type": "application/json"}, "body": "{\"args\": [{}]}"}
+{"name": "tuning-recommendation", "method": "POST", "path": "/rpc/query/query:getTuningRecommendation", "headers": {"content-type": "application/json"}, "body": "{\"args\": [{}]}"}
+{"name": "completion-shutdown-default", "method": "POST", "path": "/rpc/query/query:getCompletionShutdown", "headers": {"content-type": "application/json"}, "body": "{\"args\": [{}]}"}
+{"name": "disclaimer-default", "method": "POST", "path": "/rpc/query/query:getDisclaimerState", "headers": {"content-type": "application/json"}, "body": "{\"args\": [{}]}"}
+{"name": "update-state", "method": "POST", "path": "/rpc/query/query:getUpdateState", "headers": {"content-type": "application/json"}, "body": "{\"args\": [{}]}"}
+{"name": "tracker-sync-status", "method": "POST", "path": "/rpc/query/query:getTrackerSyncStatus", "headers": {"content-type": "application/json"}, "body": "{\"args\": [{}]}"}
+{"name": "ffmpeg-detection", "method": "POST", "path": "/rpc/query/query:getFfmpegDetection", "headers": {"content-type": "application/json"}, "body": "{\"args\": [{}]}"}
+{"name": "ytdlp-detection", "method": "POST", "path": "/rpc/query/query:getYtdlpDetection", "headers": {"content-type": "application/json"}, "body": "{\"args\": [{}]}"}
+{"name": "cli-tool-status", "method": "POST", "path": "/rpc/query/query:getCliToolStatus", "headers": {"content-type": "application/json"}, "body": "{\"args\": [{}]}"}
+{"name": "accent-color", "method": "POST", "path": "/rpc/query/query:getSystemAccentColor", "headers": {"content-type": "application/json"}, "body": "{\"args\": [{}]}"}
+{"name": "retry-availability-missing-task", "method": "POST", "path": "/rpc/query/query:getTaskHttpRetryAvailability", "headers": {"content-type": "application/json"}, "body": "{\"args\": [{\"id\": \"no-such-task\"}]}"}
+{"name": "close-window", "method": "POST", "path": "/rpc/command/command:closeCurrentWindow", "headers": {"content-type": "application/json"}, "body": "{\"args\": [{}]}"}
+{"name": "minimize-window", "method": "POST", "path": "/rpc/command/command:minimizeCurrentWindow", "headers": {"content-type": "application/json"}, "body": "{\"args\": [{}]}"}
+{"name": "maximize-window", "method": "POST", "path": "/rpc/command/command:toggleMaximizeCurrentWindow", "headers": {"content-type": "application/json"}, "body": "{\"args\": [{}]}"}
+{"name": "resize-window", "method": "POST", "path": "/rpc/command/command:resizeWindow", "headers": {"content-type": "application/json"}, "body": "{\"args\": [{\"width\": 1024, \"height\": 720}]}"}

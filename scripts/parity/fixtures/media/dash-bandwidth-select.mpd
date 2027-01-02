@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<MPD type="static" mediaPresentationDuration="PT4S"
+     xmlns="urn:mpeg:dash:schema:mpd:2011">
+ <Period>
+  <AdaptationSet mimeType="video/mp4">
+   <SegmentTemplate timescale="1000" duration="4000" startNumber="1"
+     initialization="init-v.mp4" media="seg-v-$Number$.m4s"/>
+   <Representation id="low" bandwidth="400000"/>
+   <Representation id="high" bandwidth="2000000"/>
+  </AdaptationSet>
+  <AdaptationSet mimeType="audio/mp4">
+   <SegmentTemplate timescale="1000" duration="4000" startNumber="1"
+     initialization="init-a.mp4" media="seg-a-$Number$.m4s"/>
+   <Representation id="a128" bandwidth="128000"/>
+   <Representation id="a256" bandwidth="256000"/>
+  </AdaptationSet>
+ </Period>
+</MPD>

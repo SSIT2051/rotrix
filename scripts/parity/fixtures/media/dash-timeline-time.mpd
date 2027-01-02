@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<MPD type="static" mediaPresentationDuration="PT10S"
+     xmlns="urn:mpeg:dash:schema:mpd:2011">
+ <Period duration="PT10S">
+  <AdaptationSet mimeType="video/mp4">
+   <SegmentTemplate timescale="1000" startNumber="1"
+     initialization="init.mp4"
+     media="chunk-$Time$.m4s">
+    <SegmentTimeline>
+     <S t="0" d="2000" r="0"/>
+     <S t="2000" d="3000" r="0"/>
+     <S t="5000" d="5000" r="0"/>
+    </SegmentTimeline>
+   </SegmentTemplate>
+   <Representation id="r1" bandwidth="500000"/>
+  </AdaptationSet>
+ </Period>
+</MPD>

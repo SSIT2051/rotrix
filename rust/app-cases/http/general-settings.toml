@@ -1,0 +1,14 @@
+[request]
+method = "POST"
+path = "/rpc/query/query:getGeneralSettings"
+body = "{}"
+
+[request.headers]
+content-type = "application/json"
+
+[response]
+status = 404
+optional_headers = []
+
+[response.headers]
+content-type = "application/json"

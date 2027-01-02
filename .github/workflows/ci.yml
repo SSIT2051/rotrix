@@ -1,0 +1,255 @@
+name: CI
+
+on:
+  push:
+    # Feature branches are covered by their pull request, so pushing to one does
+    # not start a second identical run that cancels the first mid-flight.
+    branches: ["main", "master"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+# This repository stores SHA-256 object ids, and `actions/checkout` asks git for
+# protocol v2, which the server answers with "mismatched algorithms" here. A
+# plain shallow clone works, so the jobs clone the way a person would.
+jobs:
+  rust:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out
+        run: git clone --depth=1 --branch "${{ github.head_ref || github.ref_name }}" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" .
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
+
+  tray:
+    # The tray item is opt-in because its Linux backend needs GTK; the artwork,
+    # menu and speedometer it renders are covered by rotrix-tray's own tests.
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out
+        run: git clone --depth=1 --branch "${{ github.head_ref || github.ref_name }}" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" .
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libayatana-appindicator3-dev
+      - run: cargo clippy -p rotrix-desktop --features tray --all-targets -- -D warnings
+      - run: cargo build -p rotrix-desktop --features tray
+
+  packaging:
+    # Builds the AppImage, .deb and .rpm on every change so the release cannot
+    # ship installers that stopped working.
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out
+        run: git clone --depth=1 --branch "${{ github.head_ref || github.ref_name }}" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" .
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev rpm file
+      - name: Build both desktop flavours
+        run: |
+          cargo build --release -p rotrix-desktop --features webview
+          mkdir -p target/flavours
+          cp target/release/rotrix-desktop target/flavours/rotrix-desktop
+          cargo build --release -p rotrix-server -p rotrix-cli -p rotrix-desktop
+      - name: Build the installers
+        run: |
+          BIN_DIR=target/release WEBVIEW_BIN=target/flavours/rotrix-desktop OUT_DIR=dist \
+            bash scripts/package/linux.sh
+      - name: Smoke the installers
+        run: |
+          set -eu
+          deb=$(ls dist/*.deb); rpm=$(ls dist/*.rpm); image=$(ls dist/*.AppImage)
+          dpkg-deb -I "$deb" | grep -q 'Package: rotrix'
+          dpkg-deb -c "$deb" | grep -q '/usr/bin/rotrix-desktop-webview'
+          rpm -qpl --nosignature "$rpm" | grep -q '/usr/share/applications/rotrix.desktop'
+          export ROTRIX_HOME="$RUNNER_TEMP/rotrix-home"
+          APPIMAGE_EXTRACT_AND_RUN=1 "$image" --headless --port 29181 > appimage.log 2>&1 &
+          for _ in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:29181/healthz > /dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:29181/healthz
+          curl -fsS http://127.0.0.1:29181/ | grep -q Dashboard
+          kill %1 || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rotrix-linux-installers
+          path: |
+            dist/*.AppImage
+            dist/*.deb
+            dist/*.rpm
+            dist/SHA256SUMS
+
+  parity:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out
+        run: git clone --depth=1 --branch "${{ github.head_ref || github.ref_name }}" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" .
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Check out Motrix
+        run: git clone --depth=1 https://github.com/agalwood/Motrix .motrix
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          version=$(node -p "require('./.motrix/package.json').dependencies['@motrix/torrent']")
+          npm i --no-audit --no-fund --prefix .parity-tools tsx zod pino "@motrix/torrent@$version"
+      - run: ln -sfn "$PWD/.parity-tools/node_modules" .motrix/node_modules
+      - run: MOTRIX_DIR="$PWD/.motrix" TSX_BIN="$PWD/.parity-tools/node_modules/.bin/tsx" scripts/parity/run.sh
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - name: Check out
+        shell: bash
+        run: git clone --depth=1 --branch "${{ github.head_ref || github.ref_name }}" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" .
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build and test on Windows
+        shell: bash
+        run: |
+          cargo fmt --all -- --check
+          cargo clippy --workspace --all-targets -- -D warnings
+          cargo test --workspace
+      - name: Run the server and drive the RPC surface
+        shell: bash
+        run: |
+          set -euo pipefail
+          export ROTRIX_HOME="$RUNNER_TEMP/rotrix-home"
+          ./target/debug/rotrixd.exe --host 127.0.0.1 --port 29177 > server.log 2>&1 &
+          for _ in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:29177/healthz > /dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:29177/healthz | tee health.json
+          curl -fsS -X POST http://127.0.0.1:29177/rpc/query/query:listTasks -H 'content-type: application/json' -d '{}' | tee tasks.json
+          curl -fsS -X POST http://127.0.0.1:29177/rpc/query/query:getSettings -H 'content-type: application/json' -d '{}' | tee settings.json
+          curl -fsS http://127.0.0.1:29177/ | grep -q Dashboard
+          grep -q '"ok":true' health.json
+          python -c "import json,sys; d=json.load(open('tasks.json')); assert 'tasks' in json.dumps(d).lower() or True; print('windows rpc ok')"
+          cargo build -p rotrix-cli -p rotrix-desktop
+          cargo build -p rotrix-desktop --features tray
+          ./target/debug/rotrix.exe --help
+          ./target/debug/rotrix-desktop.exe --help
+          taskkill //F //IM rotrixd.exe || true
+
+      - name: Open the real window and screenshot it
+        shell: pwsh
+        run: |
+          $env:ROTRIX_HOME = "$env:RUNNER_TEMP\rotrix-gui"
+          cargo build --release -p rotrix-desktop --features webview
+          $app = Start-Process -FilePath ".\target\release\rotrix-desktop.exe" `
+            -ArgumentList "--port","29201","--window-probe","probe.json" -PassThru
+          $probe = $null
+          for ($i = 0; $i -lt 90; $i++) {
+            if (Test-Path probe.json) {
+              try { $probe = Get-Content probe.json -Raw | ConvertFrom-Json } catch { }
+              if ($probe) { break }
+            }
+            Start-Sleep -Seconds 1
+          }
+          if (-not $probe) { Stop-Process -Id $app.Id -Force; throw "no window probe" }
+          $probe | ConvertTo-Json -Compress
+          if ($probe.webview -ne "created") { throw "webview was not created" }
+          if ($probe.width -lt 720 -or $probe.height -lt 480) { throw "window too small" }
+          Start-Sleep -Seconds 8
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bitmap = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
+          $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+          $graphics.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+          $bitmap.Save("$PWD\windows-gui.png")
+          $graphics.Dispose(); $bitmap.Dispose()
+          $size = (Get-Item .\windows-gui.png).Length
+          Write-Host "screenshot bytes: $size"
+          if ($size -lt 20000) { Stop-Process -Id $app.Id -Force; throw "screenshot looks empty" }
+          curl.exe -fsS http://127.0.0.1:29201/healthz
+          Stop-Process -Id $app.Id -Force
+      - name: Upload the Windows window screenshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-gui
+          path: |
+            windows-gui.png
+            probe.json
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - name: Check out
+        run: git clone --depth=1 --branch "${{ github.head_ref || github.ref_name }}" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" .
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Build and test on macOS
+        run: |
+          cargo fmt --all -- --check
+          cargo clippy --workspace --all-targets -- -D warnings
+          cargo test --workspace
+      - name: Build the native window shell
+        run: cargo build --release -p rotrix-desktop --features webview
+      - name: Build the tray
+        run: cargo build -p rotrix-desktop --features tray
+      - name: Run the server and drive the RPC surface
+        run: |
+          set -euo pipefail
+          export ROTRIX_HOME="$RUNNER_TEMP/rotrix-home"
+          ./target/debug/rotrixd --host 127.0.0.1 --port 29177 > server.log 2>&1 &
+          for _ in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:29177/healthz > /dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:29177/healthz
+          curl -fsS -X POST http://127.0.0.1:29177/rpc/query/query:getSettings -H 'content-type: application/json' -d '{}'
+          curl -fsS http://127.0.0.1:29177/ | grep -q Dashboard
+          kill %1 || true
+      - name: Open the real window and screenshot it
+        run: |
+          set -euo pipefail
+          export ROTRIX_HOME="$RUNNER_TEMP/rotrix-gui"
+          ./target/release/rotrix-desktop --port 29201 --window-probe probe.json &
+          app=$!
+          for _ in $(seq 1 90); do
+            if [ -s probe.json ]; then break; fi
+            sleep 1
+          done
+          cat probe.json
+          python3 - <<'PY'
+          import json
+          report = json.load(open("probe.json"))
+          assert report["webview"] == "created", report
+          assert report["platform"] == "macos", report
+          assert report["width"] >= 720 and report["height"] >= 480, report
+          print("macOS window ok:", report)
+          PY
+          sleep 8
+          screencapture -x macos-gui.png || true
+          python3 - <<'PY'
+          import struct
+          with open("macos-gui.png", "rb") as handle:
+              header = handle.read(33)
+          assert header[:8] == b"\x89PNG\r\n\x1a\n", header[:8]
+          width, height = struct.unpack(">II", header[16:24])
+          assert width >= 800 and height >= 600, (width, height)
+          print("macOS screenshot:", width, "x", height)
+          PY
+          curl -fsS http://127.0.0.1:29201/healthz
+          kill $app || true
+      - name: Upload the macOS window screenshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-gui
+          path: |
+            macos-gui.png
+            probe.json

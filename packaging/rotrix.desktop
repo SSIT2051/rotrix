@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Rotrix
+GenericName=Download Manager
+Comment=Full-featured download manager
+Keywords=download;bittorrent;magnet;torrent;
+Exec=rotrix-desktop %U
+Terminal=false
+Icon=rotrix
+StartupWMClass=Rotrix
+Categories=Network;FileTransfer;P2P;
+MimeType=application/x-bittorrent;x-scheme-handler/magnet;
+X-GNOME-UsesNotifications=true

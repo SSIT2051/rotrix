@@ -1,0 +1,36 @@
+[package]
+name = "rotrix-core"
+description = "Rotrix download engine, task manager, settings and protocol (Rust port of Motrix)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+reqwest.workspace = true
+sha2.workspace = true
+base64.workspace = true
+sha1.workspace = true
+tokio-tungstenite.workspace = true
+futures-util.workspace = true
+thiserror.workspace = true
+uuid.workspace = true
+chrono.workspace = true
+dirs.workspace = true
+tracing.workspace = true
+getrandom.workspace = true
+url.workspace = true
+regex.workspace = true
+librqbit = { version = "9.1.0", default-features = false, features = ["rust-tls"] }
+librqbit-bencode = { version = "9.1.0", default-features = false }
+librqbit-upnp = { version = "9.1.0", default-features = false }
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["full"] }
+tempfile = "3"

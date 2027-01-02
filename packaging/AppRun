@@ -1,0 +1,16 @@
+#!/bin/sh
+# AppImage entry point. The native window needs WebKitGTK; where it is missing
+# the shell falls back to the browser flavour so the AppImage still starts.
+set -u
+
+HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+
+start_webview() {
+    [ -x "$HERE/usr/bin/rotrix-desktop-webview" ] || return 1
+    if command -v ldconfig >/dev/null 2>&1; then
+        ldconfig -p 2>/dev/null | grep -q 'libwebkit2gtk-4\.1' || return 1
+    fi
+    exec "$HERE/usr/bin/rotrix-desktop-webview" "$@"
+}
+
+start_webview "$@" || exec "$HERE/usr/bin/rotrix-desktop" "$@"

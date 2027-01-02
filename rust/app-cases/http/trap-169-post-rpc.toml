@@ -1,0 +1,14 @@
+[request]
+method = "POST"
+path = "/rpc/query/query:getUpdateState"
+body = '{"extra":{"keep":"v1"}}'
+
+[request.headers]
+content-type = "application/json"
+
+[response]
+status = 200
+optional_headers = []
+
+[response.headers]
+content-type = "application/json"

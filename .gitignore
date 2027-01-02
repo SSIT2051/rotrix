@@ -1,0 +1,11 @@
+/target
+**/*.rs.bk
+/.parity-tools
+/.motrix
+/dist
+
+# rust-anything run state
+rust/.rust-anything/
+
+# python bytecode from scripts/ui-port
+__pycache__/
