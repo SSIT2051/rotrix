@@ -101,7 +101,14 @@ def flatten(node: Node, out: list[Node]) -> None:
             flatten(child, out)
 
 
-VOLATILE_DATA = {"data-base-ui-tooltip-trigger", "data-base-ui-inert"}
+# Generated ids: the component library numbers its scroll areas and the task ids
+# come from the store, so neither says anything about layout.
+VOLATILE_DATA = {
+    "data-base-ui-tooltip-trigger",
+    "data-base-ui-inert",
+    "data-id",
+    "data-task-id",
+}
 
 
 def signature(node: Node) -> tuple[str, str, str, str]:

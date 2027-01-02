@@ -8,6 +8,7 @@
 
 pub mod classes;
 pub mod dashboard;
+pub mod downloads;
 pub mod icons;
 pub mod settings;
 
@@ -352,7 +353,12 @@ fn sidebar(data: &ViewData) -> impl IntoView {
 /// wrappers (settings has no scroll area around its grid) passes them itself.
 /// `surface` picks the inset styling: the dashboard lets the sidebar background
 /// show through its floating tiles, every other route sits on an inset card.
-pub fn page_frame(data: &ViewData, surface: bool, inner: AnyView) -> impl IntoView + use<> {
+pub fn page_frame(
+    data: &ViewData,
+    surface: bool,
+    container: &'static str,
+    inner: AnyView,
+) -> impl IntoView + use<> {
     view! {
         <div
             data-slot="sidebar-wrapper"
@@ -372,7 +378,7 @@ pub fn page_frame(data: &ViewData, surface: bool, inner: AnyView) -> impl IntoVi
             >
                 <div class=classes::SIDEBAR_INSET_DIV>
                     <div class=classes::SIDEBAR_INSET_DIV__2>
-                        <div class=classes::SIDEBAR_INSET_DIV__4>{inner}</div>
+                        <div class=container>{inner}</div>
                     </div>
                 </div>
             </main>
@@ -420,7 +426,7 @@ pub fn shell(
         </div>
     }
     .into_any();
-    page_frame(data, false, inner)
+    page_frame(data, false, classes::SIDEBAR_INSET_DIV__4, inner)
 }
 
 /// A frame for a route whose panel body is its own scroll container.
@@ -440,7 +446,7 @@ pub fn panel(
         {body}
     }
     .into_any();
-    page_frame(data, true, inner)
+    page_frame(data, true, classes::SIDEBAR_INSET_DIV__4, inner)
 }
 
 /// Render one route of the ported renderer to a complete HTML document.
@@ -463,6 +469,7 @@ pub fn render(data: &ViewData) -> String {
         other => other,
     };
     let body = match data.page {
+        Page::Downloads => downloads::page(data).into_any(),
         Page::Settings => settings::page(data).into_any(),
         _ => dashboard::page(data).into_any(),
     };

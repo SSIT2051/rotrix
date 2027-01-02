@@ -20,18 +20,24 @@ mkdir -p "$out"
 declare -A ROUTES=(
   [root]=/next
   [settings]=/next/settings
+  [downloads]=/next/downloads
 )
 # The dashboard's tiles print live counters and the current transfer speed, so
 # its pixels only match when both sides read the same state; it is checked for
 # structure here and for pixels by hand against a live reference.
+# `downloads` has no committed screenshot yet and prints task timestamps as
+# "today, 8:40:16 PM", so its pixels move with the clock; it is compared for
+# structure. Its rows only appear when the server has the seeded task table
+# (`seed.py`, written while rotrixd is stopped).
 declare -A PIXELS=(
   [root]=0
   [settings]=1
+  [downloads]=0
 )
 
 names=("$@")
 if [ ${#names[@]} -eq 0 ]; then
-  names=(root settings)
+  names=(root settings downloads)
 fi
 
 status=0
@@ -52,7 +58,7 @@ for name in "${names[@]}"; do
   if [ "${PIXELS[$name]:-1}" = 1 ]; then
     python3 "$here/compare.py" "$here/reference/$name.png" "$captured.png" || status=1
   else
-    echo "pixels: skipped (live counters)"
+    echo "pixels: skipped (live state)"
   fi
 done
 exit $status

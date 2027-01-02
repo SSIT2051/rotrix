@@ -74,6 +74,30 @@ located before reading the diff:
 python3 scripts/ui-port/tree.py scripts/ui-port/fixtures/settings.html
 ```
 
+`blueprint.py` prints the same tree with the constant `extract.py` generated for
+each node, which is the map a route is written against:
+
+```sh
+python3 scripts/ui-port/blueprint.py downloads
+```
+
+Class names are numbered by collision order, so a node's constant can only be
+resolved by replaying that pass; the blueprint does it and saves the damage of
+picking a look-alike constant by hand.
+
+`seed.py` writes the task table the captures were taken with. The downloads
+route renders rows only when the server has tasks, and rotrixd saves its
+in-memory table on exit, so seed while it is stopped:
+
+```sh
+pkill -f 'rotrixd --host 127.0.0.1 --port 29100'
+python3 scripts/ui-port/seed.py /tmp/ui/rh          # ROTRIX_HOME of that server
+ROTRIX_HOME=/tmp/ui/rh ./target/debug/rotrixd --host 127.0.0.1 --port 29100 &
+```
+
+Generated ids (`data-id` on the scroll area, `data-task-id` on a row) are
+ignored by `domdiff.py`: they identify a node, they do not style it.
+
 `extract.py` regenerates `crates/rotrix-ui/src/motrix/{classes,icons}.rs` from the
 fixtures, so hand-copied class strings never enter the port:
 
